@@ -249,6 +249,22 @@ esac`)
 		Expect(gateway.asked[0].Header.Get("cf-access-token")).To(Equal("access-jwt"))
 	})
 
+	It("signs you in to Access again when your session for the region has expired", func() {
+		bin := GinkgoT().TempDir()
+		GinkgoT().Setenv("PATH", bin)
+		tool(bin, "kubectl-oidc_login", `echo '{"kind":"ExecCredential","status":{"token":"id-token"}}'`)
+		session := filepath.Join(bin, "session")
+		tool(bin, "cloudflared", `case "$1 $2" in
+  "access login") : > `+session+` ;;
+  "access token") [ -f `+session+` ] && echo access-jwt; exit 0 ;;
+esac`)
+
+		Expect(run("logs", "-a", "acme", "-e", "prod", "-r", "north1")).To(Succeed())
+
+		Expect(gateway.asked).To(HaveLen(1))
+		Expect(gateway.asked[0].Header.Get("cf-access-token")).To(Equal("access-jwt"))
+	})
+
 	It("names a gateway address in the cloud's definition that is not a URL", func() {
 		home.Regions[0].Gateway = "https://api north1"
 
