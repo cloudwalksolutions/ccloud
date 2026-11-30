@@ -13,6 +13,8 @@ var (
 	usEast1 []byte
 )
 
+const developerDomain = "cloudwalksolutions.net"
+
 var (
 	ClientID     string
 	ClientSecret string
@@ -27,8 +29,8 @@ func Cloud() cloud.Cloud {
 		Scopes:       []string{"email"},
 		APIServer:    "https://kubernetes.default.svc.cluster.local",
 		Regions: []cloud.Region{
-			region("us-central1", "k8s.us-central1.cloudwalksolutions.net", 16444, usCentral1),
-			region("us-east1", "k8s.us-east1.cloudwalksolutions.net", 16443, usEast1),
+			region("us-central1", 16444, usCentral1),
+			region("us-east1", 16443, usEast1),
 		},
 		RepoDir:  ".cloudwalk",
 		Releases: "https://api.github.com/repos/cloudwalksolutions/ccloud/releases/latest",
@@ -53,6 +55,12 @@ func Cloud() cloud.Cloud {
 	}
 }
 
-func region(name, host string, port int, authority []byte) cloud.Region {
-	return cloud.Region{Name: name, Host: host, Port: port, Authority: authority, Gateway: "https://api." + name + ".cloudwalksolutions.net"}
+func region(name string, port int, authority []byte) cloud.Region {
+	return cloud.Region{
+		Name:      name,
+		Host:      "k8s." + name + "." + developerDomain,
+		Port:      port,
+		Authority: authority,
+		Gateway:   "https://api." + name + "." + developerDomain,
+	}
 }
