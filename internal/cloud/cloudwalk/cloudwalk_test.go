@@ -31,8 +31,9 @@ var _ = Describe("the cloudwalk cloud", func() {
 		}
 	})
 
-	It("asks each region's own dev gateway, over HTTPS", func() {
+	It("reaches each region's cluster and dev gateway on the developer domain", func() {
 		for _, region := range cloudwalk.Cloud().Regions {
+			Expect(region.Host).To(Equal("k8s."+region.Name+".cloudwalksolutions.net"), region.Name)
 			Expect(region.Gateway).To(Equal("https://api."+region.Name+".cloudwalksolutions.net"), region.Name)
 		}
 	})
