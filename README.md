@@ -3,10 +3,17 @@
 The developer CLI for your apps in CloudWalk Cloud, or your own Custom Cloud.
 
 ```sh
-brew install --cask cloudwalksolutions/tap/ccloud
+curl -fsSL https://cloudwalksolutions.dev/ccloud | sh
 ```
 
-The cask brings `kubectl`, `cloudflared` and kubelogin with it.
+The script installs the latest release, checked against its published checksums, into
+`~/.local/bin` (`CCLOUD_INSTALL_DIR` to change it). ccloud also needs `kubectl`, `cloudflared` and
+kubelogin on your `PATH`, and `ccloud clusters auth` names whichever is missing. On macOS, the cask
+brings all three with it:
+
+```sh
+brew install --cask cloudwalksolutions/tap/ccloud
+```
 
 `ccloud --version` says when a newer release is out, and any command says so at most once a day.
 `CCLOUD_NO_UPDATE_CHECK=1` turns that off.
