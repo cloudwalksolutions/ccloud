@@ -215,3 +215,11 @@ To try a branch against your cloud before it releases, put `GOOGLE_CLIENT_ID` an
 `.env`, then `make build` and run `./ccloud`. It signs you in as the released ccloud does.
 
 Every merge to `main` releases: see [docs/releasing.md](docs/releasing.md).
+
+## License
+
+[Apache-2.0](LICENSE). See [NOTICE](NOTICE).
+
+## Contributors
+
+- [Walker O'Brien](https://github.com/walkerobrien-cw)
