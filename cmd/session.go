@@ -82,7 +82,7 @@ func (s *session) accessToken(c *cobra.Command, region cloud.Region) (string, er
 		out, err := exec.CommandContext(c.Context(), "cloudflared", "access", "token", "--app="+region.Gateway).Output()
 		return strings.TrimSpace(string(out)), err
 	}
-	if signedIn, err := token(); err == nil {
+	if signedIn, err := token(); err == nil && signedIn != "" {
 		return signedIn, nil
 	}
 	s.prompts.Lock()
