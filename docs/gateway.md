@@ -37,6 +37,15 @@ quiet stream sends `{}` now and then so proxies keep it open. A stream ends with
 why: `{"end": "max duration"}` (reconnect from the last entry's time), `{"end": "access revoked"}`,
 or another reason. 429 when the caller already follows as many streams as the gateway allows.
 
+## `GET /v1/apps`
+
+Every app this region hosts that the caller may read, each with its repository and the environments
+`/v1/apps/{app}` would list. Apps the caller can see no environment of are left out.
+
+```json
+{"apps": [{"name": "acme", "repo": "acme-co/acme", "environments": [{"name": "prod", "namespace": "prod-acme", "url": "https://acme.example"}]}]}
+```
+
 ## `GET /v1/apps/{app}`
 
 The environments this region hosts for the app that the caller may read.
@@ -86,7 +95,7 @@ Query: `weeks` (default 4). Served by the region running the app's `ci` environm
 caller who may not read it.
 
 ```json
-{"pulls": [{"number": 105, "title": "Search by lake", "author": "dev", "branch": "feat/BOAT-105/search",
+{"pulls": [{"number": 105, "url": "https://github.com/acme-co/acme/pull/105", "title": "Search by lake", "author": "dev", "branch": "feat/BOAT-105/search",
    "openedHoursAgo": 72, "draft": false, "reviewed": true, "environment": "https://boat-105.acme.dev",
    "checks": [{"flow": "api-tests", "status": "Succeeded", "run": "api-tests-x1"}]}],
  "flow": {"merged": 2, "openToMergeHours": 12, "firstReviewHours": 1.5},
