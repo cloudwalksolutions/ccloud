@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -42,7 +43,12 @@ func topCmd(home cloud.Cloud) *cobra.Command {
 	command.Flags().BoolVarP(&verbose, "verbose", "v", false, "each workload's containers too, with the node each runs on")
 	appFlag(command, &app)
 	orAllApps(home, command, func(c *cobra.Command, apps []gateway.App) error { return topAll(c, home, apps, env) })
-	command.MarkFlagsMutuallyExclusive("all-apps", "verbose")
+	command.PreRunE = func(c *cobra.Command, _ []string) error {
+		if every, _ := c.Flags().GetBool("all-apps"); every && verbose {
+			return errors.New("-A shows each app's environments, not its containers; ccloud top -a <app> -v shows one app's")
+		}
+		return nil
+	}
 	command.Flags().StringVarP(&region, "region", "r", "", regionHelp(home)+"; every region hosting the app when left out")
 	command.Flags().StringVarP(&env, "env", "e", "", "one environment; every environment when left out")
 	return command

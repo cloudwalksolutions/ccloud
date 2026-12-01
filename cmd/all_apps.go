@@ -16,11 +16,13 @@ import (
 
 func orAllApps(home cloud.Cloud, command *cobra.Command, all func(*cobra.Command, []gateway.App) error) {
 	command.Flags().BoolP("all-apps", "A", false, "every app you may read, rather than one")
-	command.MarkFlagsMutuallyExclusive("all-apps", "app")
 	one := command.RunE
 	command.RunE = func(c *cobra.Command, args []string) error {
 		if every, _ := c.Flags().GetBool("all-apps"); !every {
 			return one(c, args)
+		}
+		if named, _ := c.Flags().GetString("app"); named != "" {
+			return fmt.Errorf("-A reads every app you may read; leave out --app, or leave out -A to read %s alone", named)
 		}
 		apps, err := everyApp(c, home)
 		if err != nil {

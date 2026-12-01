@@ -37,7 +37,8 @@ var _ = Describe("ccloud -A", func() {
 		It("refuses to read every app and one app at once", func() {
 			err := run("app", "-A", "-a", "acme")
 
-			Expect(err).To(MatchError(ContainSubstring("[all-apps app]")))
+			Expect(err).To(MatchError("-A reads every app you may read; leave out --app, or leave out -A to read acme alone"))
+			Expect(out.String()).To(BeEmpty())
 		})
 
 		It("fails when no region says which apps you may read, naming why each did not", func() {
@@ -231,7 +232,8 @@ var _ = Describe("ccloud -A", func() {
 
 	Describe("top", func() {
 		It("leaves each container to ccloud top -a <app>", func() {
-			Expect(run("top", "-A", "-v")).To(MatchError(ContainSubstring("[all-apps verbose]")))
+			Expect(run("top", "-A", "-v")).To(MatchError("-A shows each app's environments, not its containers; ccloud top -a <app> -v shows one app's"))
+			Expect(out.String()).To(BeEmpty())
 		})
 
 		It("says so when no app you may read has the environment asked for", func() {
