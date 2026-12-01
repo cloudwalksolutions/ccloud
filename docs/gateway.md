@@ -39,13 +39,14 @@ or another reason. 429 when the caller already follows as many streams as the ga
 
 ## `GET /v1/apps`
 
-Every app this region hosts that the caller may read, each with its repository, its `kind` and the
-environments `/v1/apps/{app}` would list. Apps the caller can see no environment of are left out.
-`kind` is `app`, `website` for a site with no backend of its own, or `platform` for a service the
-platform runs for everyone.
+Every app this region hosts that the caller may read, each with its repository, its `kind`, its
+`tenant` and the environments `/v1/apps/{app}` would list. Apps the caller can see no environment of
+are left out. `kind` is `app`, `website` for a site with no backend of its own, or `platform` for a
+service the platform runs for everyone. `tenant` names the customer the app belongs to; a platform
+service has none.
 
 ```json
-{"apps": [{"name": "acme", "repo": "acme-co/acme", "kind": "app", "environments": [{"name": "prod", "namespace": "prod-acme", "url": "https://acme.example"}]}]}
+{"apps": [{"name": "acme", "repo": "acme-co/acme", "kind": "app", "tenant": "acme-co", "environments": [{"name": "prod", "namespace": "prod-acme", "url": "https://acme.example"}]}]}
 ```
 
 ## `GET /v1/apps/{app}`
