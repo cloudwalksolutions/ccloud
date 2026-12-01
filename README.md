@@ -48,9 +48,9 @@ region's gateway which of the app's environments it hosts, and uses the one host
 workflows and the `-e` environment for logs. `clusters auth` with no `--region` signs in to every
 region hosting the app. `-a` and `-r` still win when given.
 
-`-A` (`--all-apps`) reads every app you may read instead of one, for `app`, `app --summary`,
-`workflow list`, `top` and `net`. An app or region it cannot read is named on stderr and the rest
-still print.
+`ccloud app list` lists every app you may read. `-A` (`--all-apps`) reads all of them instead of
+one, for `app --summary`, `workflow list`, `top` and `net`. An app or region it cannot read is named
+on stderr and the rest still print.
 
 ## Workflows
 
@@ -132,7 +132,7 @@ environment; `-A` gives those rows for every app.
 ```sh
 ccloud app
 ccloud app --summary --weeks 2
-ccloud app -A
+ccloud app list
 ccloud app --summary -A
 ```
 
@@ -143,7 +143,7 @@ each flow's result on its latest commit and the environment it deployed to; then
 prod deploys and how long a merge took to reach prod, and per CI flow its runs, median duration,
 share passing first time and reruns.
 
-`ccloud app -A` lists every app you may read: its kind, tenant, repository, regions and
+`ccloud app list` lists every app you may read: its kind, tenant, repository, regions and
 environments. `ccloud app --summary -A` gives one row per app running CI: open pull requests, how
 many have a failing check, merges, prod deploys and the share of CI runs passing first time.
 
