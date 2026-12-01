@@ -36,7 +36,7 @@ func clustersCmd(home cloud.Cloud) *cobra.Command {
 		Short:   "Switch kubectl to a region you have signed in to",
 		Example: "  ccloud clusters set-context --region " + first + " --namespace <namespace>",
 	}, setContext)
-	set.Flags().String("namespace", "", "the namespace kubectl uses there; left as it was when omitted")
+	set.Flags().StringP("namespace", "n", "", "the namespace kubectl uses there; left as it was when omitted")
 	clusters.AddCommand(set)
 	clusters.AddCommand(regionCmd(home, &cobra.Command{
 		Use:    "credentials --region <region>",
