@@ -46,6 +46,9 @@ func appInfoCmd(home cloud.Cloud) *cobra.Command {
 		if err != nil {
 			return err
 		}
+		if summary {
+			return summarizeAll(c, home, apps, weeks)
+		}
 		if len(apps) == 0 {
 			_, err := fmt.Fprintln(c.OutOrStdout(), "You may read no app in any region.")
 			return err
@@ -80,20 +83,87 @@ func printApps(c *cobra.Command, apps []gateway.App) error {
 	return table.print()
 }
 
+func summarizeAll(c *cobra.Command, home cloud.Cloud, apps []gateway.App, weeks int) error {
+	var running []gateway.App
+	for _, a := range apps {
+		if _, ok := ciRegion(home, a); ok {
+			running = append(running, a)
+		}
+	}
+	if len(running) == 0 {
+		_, err := fmt.Fprintln(c.OutOrStdout(), "No app you may read runs CI.")
+		return err
+	}
+	summaries := eachApp(c, "Asking for each app's summary", running, func(a gateway.App) (gateway.Summary, error) {
+		region, _ := ciRegion(home, a)
+		return askSummary(c, home, region, a.Name, weeks)
+	})
+	out := c.OutOrStdout()
+	table := newTable(out, "APP", "OPEN PRS", "FAILING", "MERGED", "OPEN→MERGE", "PROD DEPLOYS", "MERGE→PROD", "CI FIRST TRY")
+	table.rightAlign(1, 2, 3, 4, 5, 6, 7)
+	for _, read := range summaries {
+		s := read.found
+		table.row(read.app.Name, strconv.Itoa(len(s.Pulls)), strconv.Itoa(failing(s.Pulls)), strconv.Itoa(s.Flow.Merged),
+			hours(s.Flow.OpenToMergeHours), strconv.Itoa(s.Delivery.Deploys), hours(s.Delivery.MergeToProdHours), firstTry(s.CI))
+	}
+	if err := table.print(); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintf(out, "\nLast %s.\n", quantity(weeks, "week"))
+	return err
+}
+
+func failing(pulls []gateway.Pull) int {
+	count := 0
+	for _, p := range pulls {
+		if slices.ContainsFunc(p.Checks, func(check gateway.Check) bool { return failed(check.Status) }) {
+			count++
+		}
+	}
+	return count
+}
+
+func firstTry(flows []gateway.CIHealth) string {
+	var runs, passed float64
+	for _, flow := range flows {
+		runs += float64(flow.Runs)
+		passed += float64(flow.Runs) * flow.FirstTryPassRate
+	}
+	return share(passed, runs)
+}
+
+func ciRegion(home cloud.Cloud, a gateway.App) (cloud.Region, bool) {
+	for _, e := range a.Environments {
+		if e.Name == "ci" {
+			region, _ := home.Find(e.Region)
+			return region, true
+		}
+	}
+	return cloud.Region{}, false
+}
+
+func askSummary(c *cobra.Command, home cloud.Cloud, region cloud.Region, app string, weeks int) (gateway.Summary, error) {
+	signedIn, err := sessionOf(c).gateway(c, home, region)
+	var s gateway.Summary
+	if err == nil {
+		s, err = signedIn.Summary(c.Context(), app, weeks)
+	}
+	if err != nil {
+		return s, fmt.Errorf("asking %s for %s's summary: %w", region.Name, app, err)
+	}
+	return s, nil
+}
+
 func summarize(c *cobra.Command, home cloud.Cloud, name, app string, weeks int) error {
 	region, err := regionFor(c, home, name, app, "ci")
 	if err != nil {
 		return err
 	}
 	done := step(c, fmt.Sprintf("Asking %s for %s's summary", region.Name, app))
-	signedIn, err := sessionOf(c).gateway(c, home, region)
-	var s gateway.Summary
-	if err == nil {
-		s, err = signedIn.Summary(c.Context(), app, weeks)
-	}
+	s, err := askSummary(c, home, region, app, weeks)
 	done(err, fmt.Sprintf("Read %s's summary", app))
 	if err != nil {
-		return fmt.Errorf("asking %s for %s's summary: %w", region.Name, app, err)
+		return err
 	}
 	out := c.OutOrStdout()
 	return errors.Join(printPulls(out, s.Pulls), printWeeks(out, s, weeks))

@@ -98,4 +98,52 @@ var _ = Describe("ccloud -A", func() {
 			Expect(run("app", "-A", "-r", "west9")).To(MatchError(HavePrefix(`no region "west9"`)))
 		})
 	})
+
+	Describe("app --summary", func() {
+		It("says so when no app you may read runs CI", func() {
+			south.apps = `{"apps":[{"name":"boats","kind":"website","environments":[{"name":"prod","namespace":"prod-boats"}]}]}`
+
+			Expect(run("app", "--summary", "-A")).To(Succeed())
+
+			Expect(out.String()).To(Equal("No app you may read runs CI.\n"))
+		})
+
+		It("sums up the apps it could, and names the app it could not", func() {
+			north.apps = `{"apps":[
+				{"name":"acme","environments":[{"name":"ci","namespace":"ci-acme"}]},
+				{"name":"boats","environments":[{"name":"ci","namespace":"ci-boats"}]}]}`
+			north.summaries = map[string]string{"acme": `{"pulls":[],"flow":{},"delivery":{},"ci":[]}`, "boats": `not a summary`}
+
+			Expect(run("app", "--summary", "-A")).To(Succeed())
+
+			Expect(lines(out)).To(ContainElement(HavePrefix("acme")))
+			Expect(lines(out)).NotTo(ContainElement(HavePrefix("boats")))
+			Expect(errs.String()).To(ContainSubstring("Skipped boats: asking north1 for boats's summary: the gateway answered something other than a summary"))
+		})
+
+		It("gives one row per app running CI, from the region running it, over the weeks asked", func() {
+			north.apps = `{"apps":[
+				{"name":"acme","environments":[{"name":"ci","namespace":"ci-acme"}]},
+				{"name":"boats","environments":[{"name":"prod","namespace":"prod-boats"}]}]}`
+			south.apps = `{"apps":[{"name":"boats","environments":[{"name":"ci","namespace":"ci-boats"}]}]}`
+			north.summaries = map[string]string{"acme": `{"pulls":[
+				{"number":105,"checks":[{"flow":"api-tests","status":"Succeeded"},{"flow":"web-tests","status":"Failed"}]},
+				{"number":106,"checks":[{"flow":"api-tests","status":"Running"}]}],
+				"flow":{"merged":2,"openToMergeHours":12},"delivery":{"deploys":1,"mergeToProdHours":1.5},
+				"ci":[{"flow":"api-tests","runs":3,"firstTryPassRate":0.6666666667},{"flow":"web-tests","runs":1,"firstTryPassRate":1}]}`}
+			south.summaries = map[string]string{"boats": `{"pulls":[],"flow":{},"delivery":{},"ci":[]}`}
+
+			Expect(run("app", "--summary", "-A", "--weeks", "2")).To(Succeed())
+
+			Expect(lines(out)).To(HaveExactElements(
+				MatchRegexp(`^APP\s+OPEN PRS\s+FAILING\s+MERGED\s+OPEN→MERGE\s+PROD DEPLOYS\s+MERGE→PROD\s+CI FIRST TRY$`),
+				MatchRegexp(`^acme\s+2\s+1\s+2\s+12h\s+1\s+1.5h\s+75%$`),
+				MatchRegexp(`^boats\s+0\s+0\s+0\s+0h\s+0\s+0h\s+—$`),
+				"",
+				"Last 2 weeks.",
+			))
+			Expect(north.asked[1].URL.Query().Get("weeks")).To(Equal("2"))
+			Expect(south.asked[1].URL.Path).To(Equal("/v1/apps/boats/summary"))
+		})
+	})
 })

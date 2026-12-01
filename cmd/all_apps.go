@@ -77,6 +77,39 @@ func everyApp(c *cobra.Command, home cloud.Cloud) ([]gateway.App, error) {
 	return apps, nil
 }
 
+const readingAtOnce = 8
+
+type appRead[T any] struct {
+	app   gateway.App
+	found T
+}
+
+func eachApp[T any](c *cobra.Command, doing string, apps []gateway.App, read func(gateway.App) (T, error)) []appRead[T] {
+	done := step(c, doing)
+	found := make([]T, len(apps))
+	failed := make([]error, len(apps))
+	turns := make(chan struct{}, readingAtOnce)
+	var reading sync.WaitGroup
+	for i, a := range apps {
+		reading.Go(func() {
+			turns <- struct{}{}
+			defer func() { <-turns }()
+			found[i], failed[i] = read(a)
+		})
+	}
+	reading.Wait()
+	done(nil, doing)
+	var results []appRead[T]
+	for i, a := range apps {
+		if failed[i] != nil {
+			skipped(c, a.Name, failed[i])
+			continue
+		}
+		results = append(results, appRead[T]{app: a, found: found[i]})
+	}
+	return results
+}
+
 func skipped(c *cobra.Command, what string, why error) {
 	fmt.Fprintf(c.ErrOrStderr(), "Skipped %s: %v\n", what, why)
 }
