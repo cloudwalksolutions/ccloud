@@ -158,6 +158,27 @@ func (n Node) Issues() []Issue {
 	return found
 }
 
+func (u Usage) Flagged() (count int, worst Severity) {
+	var each [][]Issue
+	for _, c := range u.Containers {
+		each = append(each, c.Issues())
+	}
+	for _, n := range u.Nodes {
+		each = append(each, n.Issues())
+	}
+	for _, found := range each {
+		highest := Hint
+		for _, issue := range found {
+			highest = max(highest, issue.Severity)
+		}
+		if highest >= Warn {
+			count++
+			worst = max(worst, highest)
+		}
+	}
+	return count, worst
+}
+
 func issues[T any](subject T, rules []func(T) (Issue, bool)) []Issue {
 	var found []Issue
 	for _, rule := range rules {

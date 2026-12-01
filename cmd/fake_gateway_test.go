@@ -26,7 +26,7 @@ type fakeGateway struct {
 	resources string
 	network   string
 	summary   string
-	summaries map[string]string
+	paths     map[string]string
 	streams   []reply
 	slow      time.Duration
 	asking    func()
@@ -86,6 +86,11 @@ func (g *fakeGateway) serve(w http.ResponseWriter, r *http.Request) {
 
 func (g *fakeGateway) answer(w http.ResponseWriter, r *http.Request) bool {
 	path := r.URL.Path
+	if body, ok := g.paths[path]; ok {
+		g.asked = append(g.asked, r)
+		_, _ = w.Write([]byte(body))
+		return true
+	}
 	switch {
 	case path == "/v1/apps":
 		g.asked = append(g.asked, r)
@@ -99,7 +104,7 @@ func (g *fakeGateway) answer(w http.ResponseWriter, r *http.Request) bool {
 	case strings.HasSuffix(path, "/summary"):
 		g.asked = append(g.asked, r)
 		time.Sleep(g.slow)
-		_, _ = w.Write([]byte(cmp.Or(g.summaries[appIn(path)], g.summary)))
+		_, _ = w.Write([]byte(g.summary))
 	case strings.HasSuffix(path, "/network"):
 		g.asked = append(g.asked, r)
 		_, _ = w.Write([]byte(g.network))
@@ -109,10 +114,6 @@ func (g *fakeGateway) answer(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	return true
-}
-
-func appIn(path string) string {
-	return strings.Split(strings.TrimPrefix(path, "/v1/apps/"), "/")[0]
 }
 
 func (g *fakeGateway) environments(w http.ResponseWriter, app string) {

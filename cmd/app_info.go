@@ -50,8 +50,7 @@ func appInfoCmd(home cloud.Cloud) *cobra.Command {
 			return summarizeAll(c, home, apps, weeks)
 		}
 		if len(apps) == 0 {
-			_, err := fmt.Fprintln(c.OutOrStdout(), "You may read no app in any region.")
-			return err
+			return noAppHosting(c, "")
 		}
 		return printApps(c, apps)
 	})

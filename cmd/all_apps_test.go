@@ -2,6 +2,7 @@ package cmd_test
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -115,7 +116,7 @@ var _ = Describe("ccloud -A", func() {
 			north.apps = `{"apps":[
 				{"name":"acme","environments":[{"name":"ci","namespace":"ci-acme"}]},
 				{"name":"boats","environments":[{"name":"ci","namespace":"ci-boats"}]}]}`
-			north.summaries = map[string]string{"acme": `{"pulls":[],"flow":{},"delivery":{},"ci":[]}`, "boats": `not a summary`}
+			north.paths = map[string]string{"/v1/apps/acme/summary": `{"pulls":[],"flow":{},"delivery":{},"ci":[]}`, "/v1/apps/boats/summary": `not a summary`}
 
 			Expect(run("app", "--summary", "-A")).To(Succeed())
 
@@ -129,12 +130,12 @@ var _ = Describe("ccloud -A", func() {
 				{"name":"acme","environments":[{"name":"ci","namespace":"ci-acme"}]},
 				{"name":"boats","environments":[{"name":"prod","namespace":"prod-boats"}]}]}`
 			south.apps = `{"apps":[{"name":"boats","environments":[{"name":"ci","namespace":"ci-boats"}]}]}`
-			north.summaries = map[string]string{"acme": `{"pulls":[
+			north.paths = map[string]string{"/v1/apps/acme/summary": `{"pulls":[
 				{"number":105,"checks":[{"flow":"api-tests","status":"Succeeded"},{"flow":"web-tests","status":"Failed"}]},
 				{"number":106,"checks":[{"flow":"api-tests","status":"Running"}]}],
 				"flow":{"merged":2,"openToMergeHours":12},"delivery":{"deploys":1,"mergeToProdHours":1.5},
 				"ci":[{"flow":"api-tests","runs":3,"firstTryPassRate":0.6666666667},{"flow":"web-tests","runs":1,"firstTryPassRate":1}]}`}
-			south.summaries = map[string]string{"boats": `{"pulls":[],"flow":{},"delivery":{},"ci":[]}`}
+			south.paths = map[string]string{"/v1/apps/boats/summary": `{"pulls":[],"flow":{},"delivery":{},"ci":[]}`}
 
 			Expect(run("app", "--summary", "-A", "--weeks", "2")).To(Succeed())
 
@@ -225,6 +226,90 @@ var _ = Describe("ccloud -A", func() {
 			Expect(run("workflow", "list", "-A", "--flow", "api-tests", "--pr", "12", "-L", "1")).To(Succeed())
 
 			Expect(lines(out)).To(HaveExactElements(HavePrefix("STATUS"), ContainSubstring("api-tests-new")))
+		})
+	})
+
+	Describe("top", func() {
+		It("leaves each container to ccloud top -a <app>", func() {
+			Expect(run("top", "-A", "-v")).To(MatchError(ContainSubstring("[all-apps verbose]")))
+		})
+
+		It("says so when no app you may read has the environment asked for", func() {
+			north.apps = `{"apps":[{"name":"acme","environments":[{"name":"ci","namespace":"ci-acme"}]}]}`
+
+			Expect(run("top", "-A", "-e", "prod")).To(Succeed())
+
+			Expect(out.String()).To(Equal("No app you may read has a prod environment.\n"))
+		})
+
+		It("says so when you may read no app at all", func() {
+			Expect(run("top", "-A")).To(Succeed())
+
+			Expect(out.String()).To(Equal("You may read no app in any region.\n"))
+		})
+
+		It("shows the apps it could read, and names the app it could not", func() {
+			north.apps = `{"apps":[
+				{"name":"acme","environments":[{"name":"prod","namespace":"prod-acme"}]},
+				{"name":"boats","environments":[{"name":"prod","namespace":"prod-boats"}]}]}`
+			north.paths = map[string]string{"/v1/apps/acme/resources": prod, "/v1/apps/boats/resources": "not resources"}
+
+			Expect(run("top", "-A")).To(Succeed())
+
+			Expect(lines(out)).To(ContainElement(HavePrefix("acme")))
+			Expect(lines(out)).NotTo(ContainElement(HavePrefix("boats")))
+			Expect(errs.String()).To(ContainSubstring("Skipped boats: asking north1 what boats uses: the gateway answered something other than resources"))
+		})
+
+		It("shows each app with its environments beneath, counting what is flagged rather than naming it", func() {
+			north.apps = `{"apps":[
+				{"name":"boats","environments":[{"name":"ci","namespace":"ci-boats"}]},
+				{"name":"acme","environments":[{"name":"ci","namespace":"ci-acme"}]}]}`
+			south.apps = `{"apps":[{"name":"acme","environments":[{"name":"prod","namespace":"prod-acme"}]}]}`
+			runner := `{"environments":[{"name":"ci","namespace":"ci-%s","nodes":[],"containers":[{"pod":"runner","container":"main","node":"node05",
+				"cpu":{"used":0.1,"request":0.2},"memory":{"used":104857600,"limit":209715200},"restarts":0,"oomKills":0}]}]}`
+			north.paths = map[string]string{
+				"/v1/apps/acme/resources":  fmt.Sprintf(runner, "acme"),
+				"/v1/apps/boats/resources": fmt.Sprintf(runner, "boats"),
+			}
+			south.paths = map[string]string{"/v1/apps/acme/resources": prod}
+
+			Expect(run("top", "-A")).To(Succeed())
+
+			Expect(lines(out)).To(HaveExactElements(
+				MatchRegexp(`^APP · ENV\s+PODS\s+CPU\s+%REQ\s+%LIM\s+MEM\s+%REQ\s+%LIM\s+ISSUES$`),
+				MatchRegexp(`^acme\s+3\s+460m\s+100%\s+100%\s+553Mi\s+—\s+43%\s+3 flagged$`),
+				MatchRegexp(`^  prod · south1\s+2\s+360m\s+138%\s+100%\s+453Mi\s+—\s+42%\s+3 flagged$`),
+				MatchRegexp(`^  ci · north1\s+1\s+100m\s+50%\s+—\s+100Mi\s+—\s+50%$`),
+				MatchRegexp(`^boats\s+1\s+100m\s+50%\s+—\s+100Mi\s+—\s+50%$`),
+				MatchRegexp(`^  ci\s+1\s+100m\s+50%\s+—\s+100Mi\s+—\s+50%$`),
+			))
+		})
+
+		It("on a terminal, colors what is flagged by the worst of it, draws the tree and says where the detail is", func() {
+			GinkgoT().Setenv("CLICOLOR_FORCE", "1")
+			south.apps = `{"apps":[{"name":"acme","environments":[{"name":"prod","namespace":"prod-acme"}]}]}`
+			south.paths = map[string]string{"/v1/apps/acme/resources": prod}
+
+			Expect(run("top", "-A")).To(Succeed())
+
+			Expect(out.String()).To(ContainSubstring("\x1b[31m3 flagged\x1b[0m"))
+			Expect(lines(out)[2]).To(HavePrefix("└─ prod"))
+			Expect(plain(out.String())).To(HaveSuffix("memory: yellow ≥75% of its limit, red ≥90% · dim: no limit set · ccloud top -a <app> shows an app's workloads\n"))
+		})
+
+		It("narrows every app to one environment, asking only the regions hosting it", func() {
+			north.apps = `{"apps":[
+				{"name":"acme","environments":[{"name":"ci","namespace":"ci-acme"}]},
+				{"name":"boats","environments":[{"name":"ci","namespace":"ci-boats"}]}]}`
+			south.apps = `{"apps":[{"name":"acme","environments":[{"name":"prod","namespace":"prod-acme"}]}]}`
+			south.paths = map[string]string{"/v1/apps/acme/resources": prod}
+
+			Expect(run("top", "-A", "-e", "prod")).To(Succeed())
+
+			Expect(north.asked).To(HaveLen(1))
+			Expect(south.asked[1].URL.Query().Get("env")).To(Equal("prod"))
+			Expect(lines(out)).To(HaveExactElements(HavePrefix("APP"), HavePrefix("acme"), HavePrefix("  prod")))
 		})
 	})
 })

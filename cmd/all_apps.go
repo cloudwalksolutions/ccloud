@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/cloudwalksolutions/ccloud/internal/app"
 	"github.com/cloudwalksolutions/ccloud/internal/cloud"
 	"github.com/cloudwalksolutions/ccloud/internal/gateway"
 )
@@ -75,6 +76,33 @@ func everyApp(c *cobra.Command, home cloud.Cloud) ([]gateway.App, error) {
 	}
 	done(nil, fmt.Sprintf("You may read %s", quantity(len(apps), "app")))
 	return apps, nil
+}
+
+func hosting(apps []gateway.App, env string) []gateway.App {
+	return slices.DeleteFunc(apps, func(a gateway.App) bool {
+		return env != "" && !slices.ContainsFunc(a.Environments, func(e app.Environment) bool { return e.Name == env })
+	})
+}
+
+func regionsHosting(home cloud.Cloud, a gateway.App, env string) []cloud.Region {
+	hosting := app.Environments{All: slices.DeleteFunc(slices.Clone(a.Environments), func(e app.Environment) bool {
+		return env != "" && e.Name != env
+	})}
+	var regions []cloud.Region
+	for _, name := range hosting.Regions() {
+		region, _ := home.Find(name)
+		regions = append(regions, region)
+	}
+	return regions
+}
+
+func noAppHosting(c *cobra.Command, env string) error {
+	nothing := "You may read no app in any region."
+	if env != "" {
+		nothing = fmt.Sprintf("No app you may read has a %s environment.", env)
+	}
+	_, err := fmt.Fprintln(c.OutOrStdout(), nothing)
+	return err
 }
 
 const readingAtOnce = 8

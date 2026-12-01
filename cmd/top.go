@@ -7,6 +7,7 @@ import (
 
 	"github.com/cloudwalksolutions/ccloud/internal/app"
 	"github.com/cloudwalksolutions/ccloud/internal/cloud"
+	"github.com/cloudwalksolutions/ccloud/internal/gateway"
 )
 
 type regionUsage struct {
@@ -40,9 +41,26 @@ func topCmd(home cloud.Cloud) *cobra.Command {
 	}
 	command.Flags().BoolVarP(&verbose, "verbose", "v", false, "each workload's containers too, with the node each runs on")
 	appFlag(command, &app)
+	orAllApps(command, func(c *cobra.Command) error { return topAll(c, home, env) })
+	command.MarkFlagsMutuallyExclusive("all-apps", "verbose")
 	command.Flags().StringVarP(&region, "region", "r", "", regionHelp(home)+"; every region hosting the app when left out")
 	command.Flags().StringVarP(&env, "env", "e", "", "one environment; every environment when left out")
 	return command
+}
+
+func topAll(c *cobra.Command, home cloud.Cloud, env string) error {
+	apps, err := everyApp(c, home)
+	if err != nil {
+		return err
+	}
+	apps = hosting(apps, env)
+	if len(apps) == 0 {
+		return noAppHosting(c, env)
+	}
+	used := eachApp(c, "Asking what each app uses", apps, func(a gateway.App) ([]regionUsage, error) {
+		return askUsages(c, home, regionsHosting(home, a, env), a.Name, env)
+	})
+	return printAppsTree(c.OutOrStdout(), used)
 }
 
 func usagesOf(c *cobra.Command, home cloud.Cloud, name, named, env string) (usages []regionUsage, err error) {
@@ -56,6 +74,10 @@ func usagesOf(c *cobra.Command, home cloud.Cloud, name, named, env string) (usag
 	}
 	done := step(c, fmt.Sprintf("Asking %s what %s uses", app.And(names), named))
 	defer func() { done(err, fmt.Sprintf("Read what %s uses", named)) }()
+	return askUsages(c, home, regions, named, env)
+}
+
+func askUsages(c *cobra.Command, home cloud.Cloud, regions []cloud.Region, named, env string) (usages []regionUsage, err error) {
 	for _, region := range regions {
 		signedIn, err := sessionOf(c).gateway(c, home, region)
 		var found []app.Usage
