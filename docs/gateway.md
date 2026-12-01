@@ -92,6 +92,22 @@ window. 400 without `env`; 404 when this region hosts no such environment the ca
 name where the cloud saw the lookup, else by IP: `connections` opened, `unanswered` of them with no
 SYN-ACK back, and `reset` by the far end. `drops` are connections the network refused.
 
+## `GET /v1/apps/{app}/usage`
+
+What the app used in this region over the last 30 days, for each environment the caller may read,
+and the storage buckets the app owns here. 404 when the caller may read none of its environments.
+
+```json
+{"environments": [{"name": "prod", "uptime": 0.999, "requests": 120000, "serverErrors": 0.005,
+  "p95Seconds": 0.25, "bytesServed": 5000000, "cpuCores": 0.4, "memoryBytes": 300000000,
+  "databaseBytes": 800000, "volumeBytes": 2000000}],
+ "buckets": [{"name": "acme", "bytes": 3000, "objects": 12}]}
+```
+
+`uptime` is the share of uptime probes that succeeded, `requests` and `bytesServed` are totals over
+the 30 days, `serverErrors` is the share of requests answered 5xx, and `cpuCores` and `memoryBytes`
+are what it uses now. `buckets` holds the app's own bucket and its database backups.
+
 ## `GET /v1/apps/{app}/summary`
 
 Query: `weeks` (default 4). Served by the region running the app's `ci` environment; 404 there for a
