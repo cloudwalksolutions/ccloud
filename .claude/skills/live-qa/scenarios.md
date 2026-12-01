@@ -33,9 +33,9 @@ environments.
 - Following (`-f`) for a minute shows each line once.
 
 ## How is every app doing?
-`$CC app -A`, `$CC app --summary -A`, `$CC workflow list -A -L 15`, `$CC top -A >out 2>err`,
-`$CC net -A -e prod`, then `$CC app -A -a <app>` and `$CC top -A -v`.
-- `app -A` lists each app once; its environments and regions match the `<env>-<app>` namespaces
+`$CC app list`, `$CC app --summary -A`, `$CC workflow list -A -L 15`, `$CC top -A >out 2>err`,
+`$CC net -A -e prod`, then `$CC app -A`, `$CC app --summary -A -a <app>` and `$CC top -A -v`.
+- `app list` lists each app once; its environments and regions match the `<env>-<app>` namespaces
   on each `ccloud-<region>` context.
 - An app's `--summary -A` row agrees with `$CC app -a <app> --summary`: open and failing pull
   requests, merges, deploys, and first try as the run-weighted share of its flows.
@@ -45,7 +45,8 @@ environments.
   environment's "N flagged" matches the yellow and red containers and nodes in `$CC top -a <app> -e <env>`.
 - stdout has no `\x1b`; stderr has only progress lines, plus a `Skipped <name>: <why>` line for each
   app or region it could not read.
-- The last two exit non-zero, print nothing on stdout, and say which flag to leave out.
+- The last three exit non-zero and print nothing on stdout: `app -A` points to `app list`, and
+  the others say which flag to leave out.
 
 ## Back up before a risky change
 `$CC db backup -a <app> -e stage --note "live qa"` (stage only; it adds a backup and changes

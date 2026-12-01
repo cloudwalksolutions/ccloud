@@ -40,19 +40,41 @@ func appInfoCmd(home cloud.Cloud) *cobra.Command {
 			return printEnvironmentList(c, environments)
 		},
 	}
+	command.PreRunE = func(c *cobra.Command, _ []string) error {
+		if every, _ := c.Flags().GetBool("all-apps"); every && !summary {
+			return errors.New("ccloud app list lists every app you may read; -A goes with --summary, to sum them all up")
+		}
+		return nil
+	}
 	appFlag(command, &app)
 	orAllApps(home, command, func(c *cobra.Command, apps []gateway.App) error {
-		if summary {
-			return summarizeAll(c, home, apps, weeks)
-		}
-		if len(apps) == 0 {
-			return noAppHosting(c, "")
-		}
-		return printApps(c, apps)
+		return summarizeAll(c, home, apps, weeks)
 	})
 	command.Flags().StringVarP(&region, "region", "r", "", "with --summary, the region running the app's CI; with -A, the one region to ask; found for you when left out")
 	command.Flags().BoolVar(&summary, "summary", false, "open pull requests with their checks, then how the last weeks went")
 	command.Flags().IntVar(&weeks, "weeks", 4, "with --summary, how many weeks back to look")
+	command.AddCommand(appListCmd(home))
+	return command
+}
+
+func appListCmd(home cloud.Cloud) *cobra.Command {
+	command := &cobra.Command{
+		Use:     "list",
+		Short:   "Every app you may read: its kind, tenant, repository, regions and environments",
+		Example: "  ccloud app list",
+		Args:    cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			apps, err := everyApp(c, home)
+			if err != nil {
+				return err
+			}
+			if len(apps) == 0 {
+				return noAppHosting(c, "")
+			}
+			return printApps(c, apps)
+		},
+	}
+	command.Flags().StringP("region", "r", "", regionHelp(home)+"; every region when left out")
 	return command
 }
 
