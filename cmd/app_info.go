@@ -41,7 +41,18 @@ func appInfoCmd(home cloud.Cloud) *cobra.Command {
 		},
 	}
 	appFlag(command, &app)
-	command.Flags().StringVarP(&region, "region", "r", "", "with --summary, the region running the app's CI; found for you when left out")
+	orAllApps(command, func(c *cobra.Command) error {
+		apps, err := everyApp(c, home)
+		if err != nil {
+			return err
+		}
+		if len(apps) == 0 {
+			_, err := fmt.Fprintln(c.OutOrStdout(), "You may read no app in any region.")
+			return err
+		}
+		return printApps(c, apps)
+	})
+	command.Flags().StringVarP(&region, "region", "r", "", "with --summary, the region running the app's CI; with -A, the one region to ask; found for you when left out")
 	command.Flags().BoolVar(&summary, "summary", false, "open pull requests with their checks, then how the last weeks went")
 	command.Flags().IntVar(&weeks, "weeks", 4, "with --summary, how many weeks back to look")
 	return command
@@ -52,6 +63,19 @@ func printEnvironmentList(c *cobra.Command, environments app.Environments) error
 	table := newTable(c.OutOrStdout(), "ENV", "REGION", "URL")
 	for _, e := range byName {
 		table.row(e.Name, e.Region, e.URL)
+	}
+	return table.print()
+}
+
+func printApps(c *cobra.Command, apps []gateway.App) error {
+	table := newTable(c.OutOrStdout(), "APP", "KIND", "TENANT", "REPO", "REGIONS", "ENVIRONMENTS")
+	for _, a := range apps {
+		environments := app.Environments{All: a.Environments}
+		var names []string
+		for _, e := range slices.SortedStableFunc(slices.Values(a.Environments), app.Environment.Compare) {
+			names = append(names, e.Name)
+		}
+		table.row(a.Name, a.Kind, a.Tenant, a.Repo, strings.Join(environments.Regions(), ", "), strings.Join(names, ", "))
 	}
 	return table.print()
 }
