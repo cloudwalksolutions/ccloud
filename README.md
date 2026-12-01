@@ -48,10 +48,15 @@ region's gateway which of the app's environments it hosts, and uses the one host
 workflows and the `-e` environment for logs. `clusters auth` with no `--region` signs in to every
 region hosting the app. `-a` and `-r` still win when given.
 
+`-A` (`--all-apps`) reads every app you may read instead of one, for `app`, `app --summary`,
+`workflow list`, `top` and `net`. An app or region it cannot read is named on stderr and the rest
+still print.
+
 ## Workflows
 
 ```sh
 ccloud workflow list --pr 105
+ccloud workflow list -A
 ccloud workflow view api-tests-x7k2p
 ccloud workflow watch api-tests-x7k2p --exit-status
 ccloud workflow logs api-tests-x7k2p --failed
@@ -60,7 +65,8 @@ ccloud workflow cancel build-images-q9w1z
 ```
 
 Your app's CI runs, read through the cluster you signed in to with `clusters auth`. `list` shows
-each run's result, flow, pull request, branch and timing, newest first; `view` shows a run's steps
+each run's result, flow, pull request, branch and timing, newest first, and with `-A` every app's
+runs in one table, `--flow`, `--pr` and `--limit` applying to it whole; `view` shows a run's steps
 in the order they ran, how long each took, and why one failed. `watch` redraws that view until the
 run ends, and with `--exit-status` exits non-zero unless it succeeded. `logs` prints each step's
 log as `step<TAB>line`, from its pod while it exists and from the region's gateway once it is gone.
@@ -96,6 +102,7 @@ its stream and level, then a `{"next": …}` line to resume from with `--since-t
 ```sh
 ccloud top
 ccloud top -e prod
+ccloud top -A
 ```
 
 What an app uses. With no `-e`, one row per environment in every region: pods, CPU used against
@@ -103,25 +110,30 @@ requested, memory used against its limits, and how many containers and nodes are
 `-e`, one row per container, its node, and why it is flagged: throttled by its CPU limit 25% of the
 time or more, at 90% of its memory limit, OOMKilled or restarted 3 times in 24 hours, or no CPU or
 memory limit at all. A node under pressure is named apart, since that is the node, not the
-container's limits.
+container's limits. `-A` shows every app with its environments beneath, counting the containers and
+nodes flagged yellow or red rather than naming them.
 
 ## Net
 
 ```sh
 ccloud net -e prod
 ccloud net -e ci --since 24h
+ccloud net -A -e prod
 ```
 
 One environment's traffic over `--since` (an hour unless asked): its requests per second, share
 of 5xx and p95; every internet host it connected to, by name where the cloud saw the lookup, with
 how many connections got no answer or were reset; and every connection the network refused. A host
-that leaves 10% or more unanswered, or resets any, is flagged.
+that leaves 10% or more unanswered, or resets any, is flagged. With no `-e`, one row per
+environment; `-A` gives those rows for every app.
 
 ## App
 
 ```sh
 ccloud app
 ccloud app --summary --weeks 2
+ccloud app -A
+ccloud app --summary -A
 ```
 
 `ccloud app` lists the app's environments, the region each runs in and where it serves. With
@@ -130,6 +142,10 @@ each flow's result on its latest commit and the environment it deployed to; then
 (4 unless asked), pull requests merged and how long they took to merge and to get a first review,
 prod deploys and how long a merge took to reach prod, and per CI flow its runs, median duration,
 share passing first time and reruns.
+
+`ccloud app -A` lists every app you may read: its kind, tenant, repository, regions and
+environments. `ccloud app --summary -A` gives one row per app running CI: open pull requests, how
+many have a failing check, merges, prod deploys and the share of CI runs passing first time.
 
 ## Database
 

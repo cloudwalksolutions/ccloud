@@ -22,9 +22,11 @@ type fakeGateway struct {
 	refuse    int
 	after     func(asked int)
 	hosts     []string
+	apps      string
 	resources string
 	network   string
 	summary   string
+	paths     map[string]string
 	streams   []reply
 	slow      time.Duration
 	asking    func()
@@ -84,7 +86,15 @@ func (g *fakeGateway) serve(w http.ResponseWriter, r *http.Request) {
 
 func (g *fakeGateway) answer(w http.ResponseWriter, r *http.Request) bool {
 	path := r.URL.Path
+	if body, ok := g.paths[path]; ok {
+		g.asked = append(g.asked, r)
+		_, _ = w.Write([]byte(body))
+		return true
+	}
 	switch {
+	case path == "/v1/apps":
+		g.asked = append(g.asked, r)
+		_, _ = w.Write([]byte(cmp.Or(g.apps, `{"apps":[]}`)))
 	case path == "/v1/logs/containers":
 		g.asked = append(g.asked, r)
 		_, _ = w.Write([]byte(`{"containers":["api","nginx"]}`))

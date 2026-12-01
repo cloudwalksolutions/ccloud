@@ -18,6 +18,50 @@ type branch struct {
 
 func printTree(out io.Writer, named string, usages []regionUsage, verbose bool) error {
 	color := paletteFor(out)
+	root := appBranch(named, usages, color, verbose)
+	table := newTable(out, "APP · ENV · WORKLOAD", "PODS", "CPU", "%REQ", "%LIM", "MEM", "%REQ", "%LIM", "ISSUES")
+	table.rightAlign(1, 2, 3, 4, 5, 6, 7)
+	root.render(table, "", "", bool(color))
+	return printLegended(out, color, table, "-v shows each container")
+}
+
+func printLegended(out io.Writer, color palette, table *table, detail string) error {
+	if err := table.print(); err != nil || !color {
+		return err
+	}
+	legend := fmt.Sprintf("memory: yellow ≥%s of its limit, red ≥%s · dim: no limit set · %s",
+		percent(app.MemoryPressure.Warn), percent(app.MemoryPressure.Bad), detail)
+	_, err := fmt.Fprintln(out, color.severe(app.Hint, legend))
+	return err
+}
+
+func printAppsTree(out io.Writer, used []appRead[[]regionUsage]) error {
+	color := paletteFor(out)
+	table := newTable(out, "APP · ENV", "PODS", "CPU", "%REQ", "%LIM", "MEM", "%REQ", "%LIM", "ISSUES")
+	table.rightAlign(1, 2, 3, 4, 5, 6, 7)
+	for _, u := range used {
+		root := appBranch(u.app.Name, u.found, color, false)
+		var flaggedInApp int
+		var worstInApp app.Severity
+		for i, environment := range root.children {
+			count, worst := u.found[i].usage.Flagged()
+			environment.children, environment.issues = nil, color.flagged(count, worst)
+			flaggedInApp, worstInApp = flaggedInApp+count, max(worstInApp, worst)
+		}
+		root.issues = color.flagged(flaggedInApp, worstInApp)
+		root.render(table, "", "", bool(color))
+	}
+	return printLegended(out, color, table, "ccloud top -a <app> shows an app's workloads")
+}
+
+func (p palette) flagged(count int, worst app.Severity) string {
+	if count == 0 {
+		return ""
+	}
+	return p.severe(worst, fmt.Sprintf("%d flagged", count))
+}
+
+func appBranch(named string, usages []regionUsage, color palette, verbose bool) *branch {
 	slices.SortStableFunc(usages, func(a, b regionUsage) int {
 		return app.Environment{Name: a.usage.Name}.Compare(app.Environment{Name: b.usage.Name})
 	})
@@ -37,16 +81,7 @@ func printTree(out io.Writer, named string, usages []regionUsage, verbose bool) 
 		root.children = append(root.children, environment)
 	}
 	root.cells = all.cells(color)
-	table := newTable(out, "APP · ENV · WORKLOAD", "PODS", "CPU", "%REQ", "%LIM", "MEM", "%REQ", "%LIM", "ISSUES")
-	table.rightAlign(1, 2, 3, 4, 5, 6, 7)
-	root.render(table, "", "", bool(color))
-	if err := table.print(); err != nil || !color {
-		return err
-	}
-	legend := fmt.Sprintf("memory: yellow ≥%s of its limit, red ≥%s · dim: no limit set · -v shows each container",
-		percent(app.MemoryPressure.Warn), percent(app.MemoryPressure.Bad))
-	_, err := fmt.Fprintln(out, color.severe(app.Hint, legend))
-	return err
+	return root
 }
 
 func environmentBranch(label string, usage app.Usage, color palette, verbose bool) (*branch, tally) {

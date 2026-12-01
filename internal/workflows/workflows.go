@@ -117,6 +117,11 @@ func In(cfg *rest.Config, namespace string) (Runs, error) {
 	return Runs{core: core, namespace: namespace}, err
 }
 
+func (r Runs) InNamespace(namespace string) Runs {
+	r.namespace = namespace
+	return r
+}
+
 func (r Runs) path(name ...string) string {
 	return strings.Join(append([]string{"/apis/argoproj.io/v1alpha1/namespaces", r.namespace, "workflows"}, name...), "/")
 }
