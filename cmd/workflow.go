@@ -26,6 +26,7 @@ func workflowCmd(home cloud.Cloud) *cobra.Command {
 	list.Flags().String("flow", "", "only this flow, e.g. api-tests")
 	list.Flags().String("pr", "", "only runs for this pull request number")
 	list.Flags().IntP("limit", "L", 20, "at most this many runs")
+	orAllApps(list, func(c *cobra.Command) error { return workflowListAll(c, home) })
 	workflow.AddCommand(list)
 	workflow.AddCommand(runCmd(home, &cobra.Command{
 		Use:     "view <run> [--app <app>]",

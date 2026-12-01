@@ -3,6 +3,9 @@ package cmd_test
 import (
 	"bytes"
 	"net/http"
+	"path/filepath"
+	"strings"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -144,6 +147,84 @@ var _ = Describe("ccloud -A", func() {
 			))
 			Expect(north.asked[1].URL.Query().Get("weeks")).To(Equal("2"))
 			Expect(south.asked[1].URL.Path).To(Equal("/v1/apps/boats/summary"))
+		})
+	})
+
+	Describe("workflow list", func() {
+		var ci *fakeCluster
+
+		BeforeEach(func() {
+			GinkgoT().Setenv("KUBECONFIG", filepath.Join(GinkgoT().TempDir(), "config"))
+			ci = newFakeCluster()
+			north.apps = `{"apps":[
+				{"name":"acme","environments":[{"name":"ci","namespace":"ci-acme"}]},
+				{"name":"boats","environments":[{"name":"ci","namespace":"ci-boats"}]},
+				{"name":"site","environments":[{"name":"prod","namespace":"prod-site"}]}]}`
+		})
+
+		It("says so when no app you may read has runs", func() {
+			ci.signIn("north1")
+
+			Expect(run("workflow", "list", "-A")).To(Succeed())
+
+			Expect(out.String()).To(Equal("No runs for any app you may read.\n"))
+		})
+
+		It("names once a region you have not signed in to, and lists the runs of the others", func() {
+			south.apps = `{"apps":[
+				{"name":"cargo","environments":[{"name":"ci","namespace":"ci-cargo"}]},
+				{"name":"docks","environments":[{"name":"ci","namespace":"ci-docks"}]}]}`
+			ci.workflows("ci-acme", ciRun("api-tests-x7k2p", time.Now()).flow("api-tests"))
+			ci.signIn("north1")
+
+			Expect(run("workflow", "list", "-A")).To(Succeed())
+
+			Expect(lines(out)).To(HaveExactElements(HavePrefix("STATUS"), ContainSubstring("api-tests-x7k2p")))
+			Expect(strings.Count(errs.String(), "Skipped")).To(Equal(1))
+			Expect(errs.String()).To(ContainSubstring("Skipped south1: you have not signed in to south1 yet; run ccloud clusters auth --region south1\n"))
+		})
+
+		It("names an app whose runs you may not read", func() {
+			ci.forbid("ci-boats")
+			ci.signIn("north1")
+
+			Expect(run("workflow", "list", "-A", "-r", "north1")).To(Succeed())
+
+			Expect(errs.String()).To(ContainSubstring("Skipped boats: you may not read boats's runs in north1 (ci-boats)\n"))
+		})
+
+		It("lists every app's runs in one table, newest first, naming each run's app", func() {
+			now := time.Now().Truncate(time.Second)
+			ci.workflows("ci-acme",
+				ciRun("release-m4k2p", now.Add(-3*time.Hour)).flow("release").finished("Succeeded", 4*time.Minute),
+				ciRun("build-images-q9w1z", now.Add(-5*time.Minute)).flow("build-images").pr("105", "3f9a2c4e1d", "feat/search").running())
+			ci.workflows("ci-boats",
+				ciRun("api-tests-k2m8p", now.Add(-20*time.Minute)).flow("api-tests").pr("12", "91ab3d0aa", "fix/login").finished("Failed", 2*time.Minute+3*time.Second))
+			ci.signIn("north1")
+
+			Expect(run("workflow", "list", "-A")).To(Succeed())
+
+			Expect(lines(out)).To(HaveExactElements(
+				MatchRegexp(`^STATUS\s+APP\s+FLOW\s+PR\s+BRANCH\s+SHA\s+ID\s+ELAPSED\s+AGE$`),
+				MatchRegexp(`^\*\s+acme\s+build-images\s+#105\s+feat/search\s+3f9a2c4\s+build-images-q9w1z\s+5m\ds\s+5m ago$`),
+				MatchRegexp(`^X\s+boats\s+api-tests\s+#12\s+fix/login\s+91ab3d0\s+api-tests-k2m8p\s+2m3s\s+20m ago$`),
+				MatchRegexp(`^✓\s+acme\s+release\s+release-m4k2p\s+4m0s\s+3h ago$`),
+			))
+		})
+
+		It("narrows every app's runs to one flow and pull request, and to the newest few of them all", func() {
+			now := time.Now()
+			ci.workflows("ci-acme",
+				ciRun("api-tests-old", now.Add(-3*time.Hour)).flow("api-tests").pr("12", "1111111", "feat/a").finished("Failed", time.Minute),
+				ciRun("web-tests-new", now.Add(-time.Minute)).flow("web-tests").pr("12", "2222222", "feat/a").finished("Succeeded", time.Minute))
+			ci.workflows("ci-boats",
+				ciRun("api-tests-new", now.Add(-time.Hour)).flow("api-tests").pr("12", "3333333", "fix/b").finished("Succeeded", time.Minute),
+				ciRun("api-tests-other", now.Add(-2*time.Minute)).flow("api-tests").pr("13", "4444444", "fix/c").finished("Succeeded", time.Minute))
+			ci.signIn("north1")
+
+			Expect(run("workflow", "list", "-A", "--flow", "api-tests", "--pr", "12", "-L", "1")).To(Succeed())
+
+			Expect(lines(out)).To(HaveExactElements(HavePrefix("STATUS"), ContainSubstring("api-tests-new")))
 		})
 	})
 })
