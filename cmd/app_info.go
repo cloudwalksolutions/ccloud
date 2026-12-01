@@ -41,11 +41,7 @@ func appInfoCmd(home cloud.Cloud) *cobra.Command {
 		},
 	}
 	appFlag(command, &app)
-	orAllApps(command, func(c *cobra.Command) error {
-		apps, err := everyApp(c, home)
-		if err != nil {
-			return err
-		}
+	orAllApps(home, command, func(c *cobra.Command, apps []gateway.App) error {
 		if summary {
 			return summarizeAll(c, home, apps, weeks)
 		}
@@ -105,11 +101,9 @@ func summarizeAll(c *cobra.Command, home cloud.Cloud, apps []gateway.App, weeks 
 		table.row(read.app.Name, strconv.Itoa(len(s.Pulls)), strconv.Itoa(failing(s.Pulls)), strconv.Itoa(s.Flow.Merged),
 			hours(s.Flow.OpenToMergeHours), strconv.Itoa(s.Delivery.Deploys), hours(s.Delivery.MergeToProdHours), firstTry(s.CI))
 	}
-	if err := table.print(); err != nil {
-		return err
-	}
+	printed := table.print()
 	_, err := fmt.Fprintf(out, "\nLast %s.\n", quantity(weeks, "week"))
-	return err
+	return errors.Join(printed, err)
 }
 
 func failing(pulls []gateway.Pull) int {

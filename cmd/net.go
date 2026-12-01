@@ -13,6 +13,7 @@ import (
 
 	"github.com/cloudwalksolutions/ccloud/internal/app"
 	"github.com/cloudwalksolutions/ccloud/internal/cloud"
+	"github.com/cloudwalksolutions/ccloud/internal/gateway"
 )
 
 func netCmd(home cloud.Cloud) *cobra.Command {
@@ -39,6 +40,7 @@ func netCmd(home cloud.Cloud) *cobra.Command {
 		},
 	}
 	appFlag(command, &appOption)
+	orAllApps(home, command, func(c *cobra.Command, apps []gateway.App) error { return netAll(c, home, apps, env, since) })
 	command.Flags().StringVarP(&regionOption, "region", "r", "", regionHelp(home)+"; found for you when left out")
 	command.Flags().StringVarP(&env, "env", "e", "", envHelp+"; every environment when left out")
 	command.Flags().DurationVar(&since, "since", time.Hour, "how far back to look")
@@ -73,10 +75,33 @@ func showEveryEnvironment(c *cobra.Command, home cloud.Cloud, regionOption, appN
 	if err != nil {
 		return err
 	}
+	return printEnvironments(c.OutOrStdout(), byEnvironment(seen))
+}
+
+func byEnvironment(seen []app.EnvironmentTraffic) []app.EnvironmentTraffic {
 	slices.SortStableFunc(seen, func(a, b app.EnvironmentTraffic) int {
 		return app.Environment{Name: a.Name}.Compare(app.Environment{Name: b.Name})
 	})
-	return printEnvironments(c.OutOrStdout(), seen)
+	return seen
+}
+
+func netAll(c *cobra.Command, home cloud.Cloud, apps []gateway.App, env string, since time.Duration) error {
+	apps = hosting(apps, env)
+	if len(apps) == 0 {
+		return noAppHosting(c, env)
+	}
+	seen := eachApp(c, "Asking about each app's traffic", apps, func(a gateway.App) ([]app.EnvironmentTraffic, error) {
+		found, err := everyEnvironmentsTraffic(c, home, regionsHosting(home, a, env), a.Name, since)
+		return slices.DeleteFunc(found, func(e app.EnvironmentTraffic) bool { return env != "" && e.Name != env }), err
+	})
+	table := newTable(c.OutOrStdout(), append([]string{"APP"}, trafficColumns...)...)
+	table.rightAlign(2, 3, 4, 5, 6, 7, 8)
+	for _, s := range seen {
+		for _, e := range byEnvironment(s.found) {
+			table.row(append([]string{s.app.Name}, trafficCells(e)...)...)
+		}
+	}
+	return table.print()
 }
 
 func everyEnvironmentsTraffic(c *cobra.Command, home cloud.Cloud, regions []cloud.Region, appName string, since time.Duration) ([]app.EnvironmentTraffic, error) {
@@ -95,15 +120,21 @@ func everyEnvironmentsTraffic(c *cobra.Command, home cloud.Cloud, regions []clou
 	return seen, nil
 }
 
+var trafficColumns = []string{"ENV", "REQ/S", "5XX", "P95", "HOSTS", "CONNS", "NO ANSWER", "DROPPED"}
+
 func printEnvironments(out io.Writer, seen []app.EnvironmentTraffic) error {
-	table := newTable(out, "ENV", "REQ/S", "5XX", "P95", "HOSTS", "CONNS", "NO ANSWER", "DROPPED")
+	table := newTable(out, trafficColumns...)
 	table.rightAlign(1, 2, 3, 4, 5, 6, 7)
 	for _, e := range seen {
-		opened, unanswered := e.Connections()
-		table.row(e.Name, fmt.Sprintf("%.2f", e.Ingress.RequestsPerSecond), fmt.Sprintf("%.1f%%", e.Ingress.ServerErrors*100),
-			seconds(e.Ingress.P95Seconds), strconv.Itoa(e.Hosts()), fmt.Sprintf("%.0f", opened), partOf(unanswered, opened), fmt.Sprintf("%.0f", e.Dropped()))
+		table.row(trafficCells(e)...)
 	}
 	return table.print()
+}
+
+func trafficCells(e app.EnvironmentTraffic) []string {
+	opened, unanswered := e.Connections()
+	return []string{e.Name, fmt.Sprintf("%.2f", e.Ingress.RequestsPerSecond), fmt.Sprintf("%.1f%%", e.Ingress.ServerErrors*100),
+		seconds(e.Ingress.P95Seconds), strconv.Itoa(e.Hosts()), fmt.Sprintf("%.0f", opened), partOf(unanswered, opened), fmt.Sprintf("%.0f", e.Dropped())}
 }
 
 func printIngress(out io.Writer, color palette, in app.Ingress) error {

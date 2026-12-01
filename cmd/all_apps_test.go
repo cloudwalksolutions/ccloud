@@ -312,4 +312,60 @@ var _ = Describe("ccloud -A", func() {
 			Expect(lines(out)).To(HaveExactElements(HavePrefix("APP"), HavePrefix("acme"), HavePrefix("  prod")))
 		})
 	})
+
+	Describe("net", func() {
+		It("says so when no app you may read has the environment asked for", func() {
+			north.apps = `{"apps":[{"name":"acme","environments":[{"name":"ci","namespace":"ci-acme"}]}]}`
+
+			Expect(run("net", "-A", "-e", "prod")).To(Succeed())
+
+			Expect(out.String()).To(Equal("No app you may read has a prod environment.\n"))
+		})
+
+		It("shows the apps it could read, and names the app it could not", func() {
+			north.apps = `{"apps":[
+				{"name":"acme","environments":[{"name":"prod","namespace":"prod-acme"}]},
+				{"name":"boats","environments":[{"name":"prod","namespace":"prod-boats"}]}]}`
+			north.paths = map[string]string{"/v1/apps/acme/network": `{"environments":[{"name":"prod"}]}`, "/v1/apps/boats/network": "not traffic"}
+
+			Expect(run("net", "-A")).To(Succeed())
+
+			Expect(lines(out)).To(ContainElement(HavePrefix("acme")))
+			Expect(lines(out)).NotTo(ContainElement(HavePrefix("boats")))
+			Expect(errs.String()).To(ContainSubstring("Skipped boats: asking north1 about boats's traffic: the gateway answered something other than network traffic"))
+		})
+
+		It("sums up every app's environments, prod first within each app, across the regions hosting it", func() {
+			north.apps = `{"apps":[
+				{"name":"acme","environments":[{"name":"ci","namespace":"ci-acme"},{"name":"stage","namespace":"stage-acme"}]},
+				{"name":"boats","environments":[{"name":"prod","namespace":"prod-boats"}]}]}`
+			south.apps = `{"apps":[{"name":"acme","environments":[{"name":"prod","namespace":"prod-acme"}]}]}`
+			north.paths = map[string]string{
+				"/v1/apps/acme/network":  `{"environments":[{"name":"ci"},{"name":"stage"}]}`,
+				"/v1/apps/boats/network": `{"environments":[{"name":"prod","ingress":{"requestsPerSecond":3.2,"serverErrors":0.005,"p95Seconds":0.21}}]}`,
+			}
+			south.paths = map[string]string{"/v1/apps/acme/network": `{"environments":[{"name":"prod"}]}`}
+
+			Expect(run("net", "-A", "--since", "6h")).To(Succeed())
+
+			Expect(north.asked[1].URL.Query().Get("since")).To(Equal("6h0m0s"))
+			Expect(lines(out)).To(HaveExactElements(
+				MatchRegexp(`^APP\s+ENV\s+REQ/S\s+5XX\s+P95\s+HOSTS\s+CONNS\s+NO ANSWER\s+DROPPED$`),
+				MatchRegexp(`^acme\s+prod\s`),
+				MatchRegexp(`^acme\s+stage\s`),
+				MatchRegexp(`^acme\s+ci\s`),
+				MatchRegexp(`^boats\s+prod\s+3.20\s+0.5%\s+210ms\s+0\s+0\s+0\s+0$`),
+			))
+		})
+
+		It("narrows every app to one environment", func() {
+			north.apps = `{"apps":[{"name":"acme","environments":[{"name":"ci","namespace":"ci-acme"},{"name":"prod","namespace":"prod-acme"}]}]}`
+			north.paths = map[string]string{"/v1/apps/acme/network": `{"environments":[{"name":"ci"},{"name":"prod"}]}`}
+
+			Expect(run("net", "-A", "-e", "prod")).To(Succeed())
+
+			Expect(south.asked).To(HaveLen(1))
+			Expect(lines(out)).To(HaveExactElements(HavePrefix("APP"), MatchRegexp(`^acme\s+prod\s`)))
+		})
+	})
 })

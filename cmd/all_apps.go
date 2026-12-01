@@ -14,15 +14,19 @@ import (
 	"github.com/cloudwalksolutions/ccloud/internal/gateway"
 )
 
-func orAllApps(command *cobra.Command, all func(*cobra.Command) error) {
+func orAllApps(home cloud.Cloud, command *cobra.Command, all func(*cobra.Command, []gateway.App) error) {
 	command.Flags().BoolP("all-apps", "A", false, "every app you may read, rather than one")
 	command.MarkFlagsMutuallyExclusive("all-apps", "app")
 	one := command.RunE
 	command.RunE = func(c *cobra.Command, args []string) error {
-		if every, _ := c.Flags().GetBool("all-apps"); every {
-			return all(c)
+		if every, _ := c.Flags().GetBool("all-apps"); !every {
+			return one(c, args)
 		}
-		return one(c, args)
+		apps, err := everyApp(c, home)
+		if err != nil {
+			return err
+		}
+		return all(c, apps)
 	}
 }
 

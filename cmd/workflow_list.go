@@ -43,11 +43,7 @@ type appRun struct {
 	run workflows.Run
 }
 
-func workflowListAll(c *cobra.Command, home cloud.Cloud) error {
-	apps, err := everyApp(c, home)
-	if err != nil {
-		return err
-	}
+func workflowListAll(c *cobra.Command, home cloud.Cloud, apps []gateway.App) error {
 	connected, running := ciConnections(c, home, apps)
 	listed := eachApp(c, "Reading each app's runs", running, func(a gateway.App) ([]workflows.Run, error) {
 		region, _ := ciRegion(home, a)

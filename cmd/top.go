@@ -41,18 +41,14 @@ func topCmd(home cloud.Cloud) *cobra.Command {
 	}
 	command.Flags().BoolVarP(&verbose, "verbose", "v", false, "each workload's containers too, with the node each runs on")
 	appFlag(command, &app)
-	orAllApps(command, func(c *cobra.Command) error { return topAll(c, home, env) })
+	orAllApps(home, command, func(c *cobra.Command, apps []gateway.App) error { return topAll(c, home, apps, env) })
 	command.MarkFlagsMutuallyExclusive("all-apps", "verbose")
 	command.Flags().StringVarP(&region, "region", "r", "", regionHelp(home)+"; every region hosting the app when left out")
 	command.Flags().StringVarP(&env, "env", "e", "", "one environment; every environment when left out")
 	return command
 }
 
-func topAll(c *cobra.Command, home cloud.Cloud, env string) error {
-	apps, err := everyApp(c, home)
-	if err != nil {
-		return err
-	}
+func topAll(c *cobra.Command, home cloud.Cloud, apps []gateway.App, env string) error {
 	apps = hosting(apps, env)
 	if len(apps) == 0 {
 		return noAppHosting(c, env)

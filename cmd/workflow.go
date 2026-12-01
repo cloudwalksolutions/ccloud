@@ -10,6 +10,7 @@ import (
 	"k8s.io/client-go/rest"
 
 	"github.com/cloudwalksolutions/ccloud/internal/cloud"
+	"github.com/cloudwalksolutions/ccloud/internal/gateway"
 	"github.com/cloudwalksolutions/ccloud/internal/workflows"
 )
 
@@ -26,7 +27,7 @@ func workflowCmd(home cloud.Cloud) *cobra.Command {
 	list.Flags().String("flow", "", "only this flow, e.g. api-tests")
 	list.Flags().String("pr", "", "only runs for this pull request number")
 	list.Flags().IntP("limit", "L", 20, "at most this many runs")
-	orAllApps(list, func(c *cobra.Command) error { return workflowListAll(c, home) })
+	orAllApps(home, list, func(c *cobra.Command, apps []gateway.App) error { return workflowListAll(c, home, apps) })
 	workflow.AddCommand(list)
 	workflow.AddCommand(runCmd(home, &cobra.Command{
 		Use:     "view <run> [--app <app>]",
