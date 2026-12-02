@@ -305,6 +305,18 @@ esac`)
 		Expect(gateway.asked).To(BeEmpty())
 	})
 
+	It("names the gateway it cannot reach instead of opening a sign-in that cannot work", func() {
+		bin := GinkgoT().TempDir()
+		GinkgoT().Setenv("PATH", bin)
+		tool(bin, "cloudflared", `[ "$2" = "login" ] && touch `+filepath.Join(bin, "signed-in")+`; exit 1`)
+		home.Regions[0].Gateway = "https://api.north1.invalid"
+
+		err := run("logs", "-a", "acme", "-e", "prod", "-r", "north1")
+
+		Expect(err).To(MatchError(HavePrefix("can't reach api.north1.invalid: ")))
+		Expect(filepath.Join(bin, "signed-in")).NotTo(BeAnExistingFile())
+	})
+
 	It("names the gateway and what it answered when it cannot serve logs", func() {
 		gateway.refuse = http.StatusBadGateway
 
