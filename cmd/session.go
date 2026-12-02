@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/spf13/cobra"
 	clientauthentication "k8s.io/client-go/pkg/apis/clientauthentication/v1"
@@ -40,7 +42,7 @@ func (s *session) gateway(c *cobra.Command, home cloud.Cloud, region cloud.Regio
 	if err != nil {
 		return gateway.Gateway{}, fmt.Errorf("%s's gateway %q is not a URL: %w", region.Name, region.Gateway, err)
 	}
-	access, err := s.accessToken(c, region)
+	access, err := s.accessToken(c, region, address)
 	if err != nil {
 		return gateway.Gateway{}, err
 	}
@@ -77,13 +79,16 @@ func (s *session) idToken(c *cobra.Command, home cloud.Cloud) (string, error) {
 	return s.id, nil
 }
 
-func (s *session) accessToken(c *cobra.Command, region cloud.Region) (string, error) {
+func (s *session) accessToken(c *cobra.Command, region cloud.Region, address *url.URL) (string, error) {
 	token := func() (string, error) {
 		out, err := exec.CommandContext(c.Context(), "cloudflared", "access", "token", "--app="+region.Gateway).Output()
 		return strings.TrimSpace(string(out)), err
 	}
 	if signedIn, err := token(); err == nil && signedIn != "" {
 		return signedIn, nil
+	}
+	if err := reach(c.Context(), address); err != nil {
+		return "", err
 	}
 	s.prompts.Lock()
 	defer s.prompts.Unlock()
@@ -93,4 +98,17 @@ func (s *session) accessToken(c *cobra.Command, region cloud.Region) (string, er
 		return "", fmt.Errorf("signing in to %s through Cloudflare Access: %w", region.Gateway, err)
 	}
 	return token()
+}
+
+func reach(ctx context.Context, address *url.URL) error {
+	port := address.Port()
+	if port == "" {
+		port = "443"
+	}
+	dialer := net.Dialer{Timeout: 5 * time.Second}
+	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(address.Hostname(), port))
+	if err != nil {
+		return fmt.Errorf("can't reach %s: %w", address.Hostname(), err)
+	}
+	return conn.Close()
 }
