@@ -133,6 +133,18 @@ echo '{"kind":"ExecCredential","status":{"token":"id-token"}}'`)
 		Expect(out.String()).To(HaveSuffix("\r\x1b[K\x1b[31mX\x1b[0m Finding where acme runs in north1 and south1\n"))
 	})
 
+	It("names every region it could not reach", func() {
+		tool(os.Getenv("PATH"), "cloudflared", "exit 1")
+		home.Regions[0].Gateway = "https://api.north1.invalid"
+		home.Regions[1].Gateway = "https://api.south1.invalid"
+
+		err := run("logs", "-a", "acme", "-e", "prod")
+
+		Expect(err).To(MatchError(And(
+			ContainSubstring("asking north1 where acme runs: can't reach api.north1.invalid: "),
+			ContainSubstring("asking south1 where acme runs: can't reach api.south1.invalid: "))))
+	})
+
 	It("reads CI runs from the region that hosts the app's CI", func() {
 		GinkgoT().Setenv("KUBECONFIG", filepath.Join(GinkgoT().TempDir(), "config"))
 		newFakeCluster().signIn("north1")

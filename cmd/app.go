@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -100,15 +101,21 @@ func everyRegionsEnvironments(c *cobra.Command, home cloud.Cloud, named string) 
 		})
 	}
 	asking.Wait()
+	var unanswered []error
 	for i, region := range home.Regions {
 		if err := failed[i]; err != nil {
-			done(err, "")
-			return environments, fmt.Errorf("asking %s where %s runs: %w; or name the region with --region", region.Name, named, err)
+			unanswered = append(unanswered, fmt.Errorf("asking %s where %s runs: %w", region.Name, named, err))
+			continue
 		}
 		for _, environment := range found[i] {
 			environment.Region = region.Name
 			environments.All = append(environments.All, environment)
 		}
+	}
+	if len(unanswered) > 0 {
+		err := fmt.Errorf("%w; or name the region with --region", errors.Join(unanswered...))
+		done(err, "")
+		return environments, err
 	}
 	if len(environments.All) == 0 {
 		err := fmt.Errorf("no region runs %s, or you may not read any of its environments", named)

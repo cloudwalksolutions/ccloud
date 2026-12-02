@@ -90,4 +90,5 @@ restore loses nothing).
 - An app no region runs: says so, with no crash.
 - An environment that doesn't exist: lists the ones that do.
 - An unknown region: names the valid ones.
+- A gateway the laptop can't reach, after `cloudflared access logout <gateway>` with the network off: names each region's host and why, and opens no browser.
 - Each exits non-zero and prints nothing on stdout.
