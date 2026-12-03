@@ -26,6 +26,9 @@ func (p logPrinter) print(entry gateway.Entry) {
 		_ = json.NewEncoder(p.out).Encode(entry)
 	default:
 		line := strings.ReplaceAll(strings.TrimRight(p.readable(entry.Line), "\n"), "\n", "\n    ")
+		if !p.color {
+			line = colorCodes.ReplaceAllString(line, "")
+		}
 		fmt.Fprintf(p.out, "%s %s %s %s\n", p.color.dim(stamp(entry.Time)), p.color.paint(hue(entry.Container), entry.Container), entry.Pod, line)
 	}
 }

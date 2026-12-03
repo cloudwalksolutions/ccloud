@@ -50,6 +50,15 @@ var _ = Describe("ccloud logs", func() {
 		Expect(lines(out)[1]).To(HaveSuffix(" web-5d2a POST /checkout 500"))
 	})
 
+	It("drops an app's own color codes from a line when not on a terminal, so text can be searched", func() {
+		gateway.answers = []string{`{"entries":[
+			{"time":"2026-10-26T07:33:21Z","pod":"api-7f9c","line":"\u001b[32mINF\u001b[0m Request processed \u001b[36mpath=\u001b[0m/api/query"}]}`}
+
+		Expect(run("logs", "-a", "acme", "-e", "prod", "-r", "north1")).To(Succeed())
+
+		Expect(lines(out)[0]).To(HaveSuffix(" api-7f9c INF Request processed path=/api/query"))
+	})
+
 	It("colors a level by how bad it is, when asked to, as on a terminal", func() {
 		GinkgoT().Setenv("CLICOLOR_FORCE", "1")
 		gateway.answers = []string{`{"entries":[
