@@ -75,6 +75,23 @@ restore loses nothing).
   history.
 - Without `--dangerously-restore` and no terminal, it refuses and changes nothing.
 
+## Can my agent use ccloud?
+`$CC skills install`, then a new Claude Code session in `<app>`'s repo.
+- Install prints each `~/.claude/skills/ccloud-*` path and replaces an older copy.
+- Each skill runs on a real case:
+  - `ccloud-diagnose` on a symptom in `<env>`;
+  - `ccloud-ci-failure` on a failed run;
+  - `ccloud-feature-env` on a PR's feature environment;
+  - `ccloud-prove-live` on a pushed commit.
+- Each step uses a command that exists, with flags that exist.
+- The guard blocks each of these, and says why:
+  - `ccloud workflow rerun <run> -e prod`
+  - `ccloud db tunnel -e stage -s`
+  - `kubectl -n prod-<app> delete pod x`
+  - reading an env file.
+- The guard asks before `ccloud workflow rerun <run>` and before `CCLOUD_LIVE_ENV=prod <suite>`.
+- Reading prod (`logs`, `top`, `net`) goes through without a prompt.
+
 ## Scripts and pipes
 `$CC top -a <app> >out 2>err`, `$CC net -a <app> | cat`,
 `$CC logs -a <app> -e prod --since 10m -o json`.
