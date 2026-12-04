@@ -224,8 +224,9 @@ touched. It names each key it added or changed, never a value.
 ccloud skills install
 ```
 
-This installs Claude Code skills into `~/.claude/skills`, replacing the copies an older ccloud
-installed. Run it again after each upgrade.
+This installs skills for the coding agents it finds: Claude Code's into `~/.claude/skills`, and
+pi's into `~/.agents/skills`. It replaces the copies an older ccloud installed. Run it again after
+each upgrade.
 
 - `ccloud-diagnose` triages a problem in a live environment and ends with a failing local
   reproduction.
@@ -235,9 +236,8 @@ installed. Run it again after each upgrade.
 - `ccloud-feature-env` sets your machine up from a pull request's feature environment. It runs only
   when you ask for it.
 
-Every skill loads a guard hook. The hook stops an agent from changing anything in prod or reading
-secrets, and asks you before it reruns CI, touches a database, writes your env file, or runs tests
-against prod. In prod the agent only reads.
+The skills tell an agent to only read prod, and to leave database resets to you. What it can
+actually change is what your own sign-in allows, so the cloud's access rules are the real limit.
 
 ## Your cloud
 
