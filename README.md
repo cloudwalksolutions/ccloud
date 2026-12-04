@@ -218,6 +218,27 @@ changes nothing and shows the start of each value, unless you pass `--force`. `-
 another env file, from the repo's root. Your own settings, such as the database and Redis, are never
 touched. It names each key it added or changed, never a value.
 
+## Skills for your coding agent
+
+```sh
+ccloud skills install
+```
+
+This installs skills for the coding agents it finds: Claude Code's into `~/.claude/skills`, and
+pi's into `~/.agents/skills`. It replaces the copies an older ccloud installed. Run it again after
+each upgrade.
+
+- `ccloud-diagnose` triages a problem in a live environment and ends with a failing local
+  reproduction.
+- `ccloud-ci-failure` explains a red CI run and fixes it.
+- `ccloud-prove-live` runs your repo's own end-to-end or smoke tests locally, waits until the
+  environment serves that commit, then runs the same tests against it.
+- `ccloud-feature-env` sets your machine up from a pull request's feature environment. It runs only
+  when you ask for it.
+
+The skills tell an agent to only read prod, and to leave database resets to you. What it can
+actually change is what your own sign-in allows, so the cloud's access rules are the real limit.
+
 ## Your cloud
 
 A build of ccloud serves one cloud. Its regions, their Access hostnames, gateways and pinned CAs,
