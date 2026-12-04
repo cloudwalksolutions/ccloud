@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -17,6 +18,7 @@ import (
 )
 
 type fakeGateway struct {
+	mu        sync.Mutex
 	asked     []*http.Request
 	answers   []string
 	refuse    int
@@ -65,48 +67,57 @@ func (g *fakeGateway) serve(w http.ResponseWriter, r *http.Request) {
 	if g.refuse == 0 && g.answer(w, r) {
 		return
 	}
-	g.asked = append(g.asked, r)
+	asked := g.record(r)
 	if g.after != nil {
-		defer g.after(len(g.asked))
+		defer g.after(asked)
 	}
 	if g.refuse != 0 {
 		http.Error(w, "dev@example.test may not read logs in prod-acme", g.refuse)
 		return
 	}
 	if r.URL.Path == "/v1/logs/stream" {
-		g.stream(w, r)
+		g.stream(w, r, asked)
 		return
 	}
+	g.mu.Lock()
 	answer := `{"entries":[]}`
 	if len(g.answers) > 0 {
 		answer, g.answers = g.answers[0], g.answers[1:]
 	}
+	g.mu.Unlock()
 	_, _ = w.Write([]byte(answer))
+}
+
+func (g *fakeGateway) record(r *http.Request) int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.asked = append(g.asked, r)
+	return len(g.asked)
 }
 
 func (g *fakeGateway) answer(w http.ResponseWriter, r *http.Request) bool {
 	path := r.URL.Path
 	if body, ok := g.paths[path]; ok {
-		g.asked = append(g.asked, r)
+		g.record(r)
 		_, _ = w.Write([]byte(body))
 		return true
 	}
 	switch {
 	case path == "/v1/apps":
-		g.asked = append(g.asked, r)
+		g.record(r)
 		_, _ = w.Write([]byte(cmp.Or(g.apps, `{"apps":[]}`)))
 	case path == "/v1/logs/containers":
-		g.asked = append(g.asked, r)
+		g.record(r)
 		_, _ = w.Write([]byte(`{"containers":["api","nginx"]}`))
 	case strings.HasSuffix(path, "/resources"):
-		g.asked = append(g.asked, r)
+		g.record(r)
 		_, _ = w.Write([]byte(cmp.Or(g.resources, `{"environments":[]}`)))
 	case strings.HasSuffix(path, "/summary"):
-		g.asked = append(g.asked, r)
+		g.record(r)
 		time.Sleep(g.slow)
 		_, _ = w.Write([]byte(g.summary))
 	case strings.HasSuffix(path, "/network"):
-		g.asked = append(g.asked, r)
+		g.record(r)
 		_, _ = w.Write([]byte(g.network))
 	case strings.HasPrefix(path, "/v1/apps/"):
 		g.environments(w, strings.TrimPrefix(path, "/v1/apps/"))
@@ -132,16 +143,19 @@ func (g *fakeGateway) environments(w http.ResponseWriter, app string) {
 	_, _ = fmt.Fprintf(w, `{"environments":[%s]}`, strings.Join(environments, ","))
 }
 
-func (g *fakeGateway) stream(w http.ResponseWriter, r *http.Request) {
+func (g *fakeGateway) stream(w http.ResponseWriter, r *http.Request, asked int) {
+	g.mu.Lock()
 	if len(g.streams) == 0 {
+		g.mu.Unlock()
 		if g.after != nil {
-			g.after(len(g.asked))
+			g.after(asked)
 		}
 		<-r.Context().Done()
 		return
 	}
 	var next reply
 	next, g.streams = g.streams[0], g.streams[1:]
+	g.mu.Unlock()
 	if next.status != 0 {
 		http.Error(w, next.body, next.status)
 		return
