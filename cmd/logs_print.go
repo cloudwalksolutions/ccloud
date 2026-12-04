@@ -61,12 +61,16 @@ func (p logPrinter) readable(line string) string {
 	if level, ok := fields["level"].(string); ok {
 		parts = append(parts, p.badge(strings.ToUpper(level)))
 	}
-	if message, ok := fields["msg"].(string); ok {
+	messageKey := "msg"
+	if _, ok := fields[messageKey]; !ok {
+		messageKey = "message"
+	}
+	if message, ok := fields[messageKey].(string); ok {
 		parts = append(parts, message)
 	}
 	keys := make([]string, 0, len(fields))
 	for key := range fields {
-		if key != "level" && key != "msg" {
+		if key != "level" && key != messageKey {
 			keys = append(keys, key)
 		}
 	}

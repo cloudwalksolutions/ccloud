@@ -42,12 +42,14 @@ var _ = Describe("ccloud logs", func() {
 	It("flattens a JSON line into its level, message and fields, and leaves other lines as they are", func() {
 		gateway.answers = []string{`{"entries":[
 			{"time":"2026-10-26T07:33:21Z","pod":"api-7f9c","line":"{\"level\":\"error\",\"msg\":\"db query failed\",\"table\":\"orders\",\"attempt\":3}"},
-			{"time":"2026-10-26T07:33:22Z","pod":"web-5d2a","line":"POST /checkout 500"}]}`}
+			{"time":"2026-10-26T07:33:22Z","pod":"api-7f9c","line":"{\"level\":\"info\",\"message\":\"Request processed\",\"path\":\"/api/query\"}"},
+			{"time":"2026-10-26T07:33:23Z","pod":"web-5d2a","line":"POST /checkout 500"}]}`}
 
 		Expect(run("logs", "-a", "acme", "-e", "prod", "-r", "north1")).To(Succeed())
 
 		Expect(lines(out)[0]).To(HaveSuffix(" api-7f9c ERROR db query failed attempt=3 table=orders"))
-		Expect(lines(out)[1]).To(HaveSuffix(" web-5d2a POST /checkout 500"))
+		Expect(lines(out)[1]).To(HaveSuffix(" api-7f9c INFO Request processed path=/api/query"))
+		Expect(lines(out)[2]).To(HaveSuffix(" web-5d2a POST /checkout 500"))
 	})
 
 	It("drops an app's own color codes from a line when not on a terminal, so text can be searched", func() {
