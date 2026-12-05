@@ -24,6 +24,7 @@ type fakeGateway struct {
 	refuse    int
 	after     func(asked int)
 	hosts     []string
+	deploys   map[string]string
 	apps      string
 	resources string
 	network   string
@@ -137,6 +138,9 @@ func (g *fakeGateway) environments(w http.ResponseWriter, app string) {
 		url := ""
 		if env != "ci" {
 			url = fmt.Sprintf(`,"url":"https://%s.%s.test"`, env, app)
+		}
+		if deploy, ok := g.deploys[env]; ok {
+			url += `,"deploy":` + deploy
 		}
 		environments = append(environments, fmt.Sprintf(`{"name":%q,"namespace":"%s-%s"%s}`, env, env, app, url))
 	}

@@ -152,10 +152,34 @@ var _ = Describe("ccloud app", func() {
 		Expect(run("app", "-a", "acme")).To(Succeed())
 
 		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-		Expect(lines[0]).To(MatchRegexp(`^ENV\s+REGION\s+URL$`))
+		Expect(lines[0]).To(MatchRegexp(`^ENV\s+REGION\s+URL\s+DEPLOY$`))
 		Expect(lines[1]).To(MatchRegexp(`^boat-105\s+north1\s+https://boat-105\.acme\.test$`))
 		Expect(lines[2]).To(MatchRegexp(`^ci\s+north1$`))
 		Expect(lines[3]).To(MatchRegexp(`^prod\s+south1\s+https://prod\.acme\.test$`))
+	})
+
+	It("says whether each environment is deployed, still deploying and on what, or failed and why", func() {
+		since := time.Now().Add(-12 * time.Minute).UTC().Format(time.RFC3339)
+		north.deploys = map[string]string{
+			"boat-105": `{"state":"deploying","health":"progressing","message":"Retrying operation. Attempt #4","since":"` + since + `"}`,
+		}
+		south.deploys = map[string]string{
+			"prod": `{"state":"failed","health":"healthy","message":"one or more synchronization tasks completed unsuccessfully"}`,
+		}
+
+		Expect(run("app", "-a", "acme")).To(Succeed())
+
+		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+		Expect(lines[1]).To(MatchRegexp(`^boat-105\s+north1\s+https://boat-105\.acme\.test\s+deploying 12m ago: Retrying operation\. Attempt #4$`))
+		Expect(lines[2]).To(MatchRegexp(`^ci\s+north1$`))
+		Expect(lines[3]).To(MatchRegexp(`^prod\s+south1\s+https://prod\.acme\.test\s+failed: one or more synchronization tasks completed unsuccessfully$`))
+
+		out.Reset()
+		south.deploys = map[string]string{"prod": `{"state":"synced","health":"healthy"}`}
+
+		Expect(run("app", "-a", "acme")).To(Succeed())
+
+		Expect(strings.Split(out.String(), "\n")[3]).To(MatchRegexp(`^prod\s+south1\s+https://prod\.acme\.test\s+synced, healthy$`))
 	})
 
 	It("summarizes open pull requests with their checks, then how the last weeks went, from the region running CI", func() {

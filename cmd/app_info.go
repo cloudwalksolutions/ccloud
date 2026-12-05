@@ -80,11 +80,24 @@ func appListCmd(home cloud.Cloud) *cobra.Command {
 
 func printEnvironmentList(c *cobra.Command, environments app.Environments) error {
 	byName := slices.SortedFunc(slices.Values(environments.All), func(a, b app.Environment) int { return strings.Compare(a.Name, b.Name) })
-	table := newTable(c.OutOrStdout(), "ENV", "REGION", "URL")
+	table := newTable(c.OutOrStdout(), "ENV", "REGION", "URL", "DEPLOY")
 	for _, e := range byName {
-		table.row(e.Name, e.Region, e.URL)
+		table.row(e.Name, e.Region, e.URL, describeDeploy(e.Deploy))
 	}
 	return table.print()
+}
+
+func describeDeploy(d *app.Deploy) string {
+	switch {
+	case d == nil:
+		return ""
+	case d.State == "deploying":
+		return fmt.Sprintf("deploying %s: %s", age(time.Since(d.Since)), d.Message)
+	case d.Message != "":
+		return d.State + ": " + d.Message
+	default:
+		return d.State + ", " + d.Health
+	}
 }
 
 func printApps(c *cobra.Command, apps []gateway.App) error {

@@ -81,7 +81,9 @@ live. If you can't find an endpoint, ask the person. Never assume what is live.
    merge. To compare against a branch's head rather than your own commit, run `git fetch` first.
 2. Wait for it: `ccloud workflow watch <run> --exit-status`. If it fails, switch to the
    `ccloud-ci-failure` skill. A green build can mean only that the image was built and tagged; a
-   rollout may come later.
+   rollout may come later. `ccloud app` shows the environment's deploy: while it says
+   `deploying`, it says what it waits on, and `failed` says why. A deploy that has been deploying
+   for many minutes is stuck; report its message rather than waiting longer.
 3. Look in the repo's CI definitions for a step that waits until the environment serves the
    commit, often the first step of a system-tests flow. If one ran for this commit, watch that run:
    when the step passes, the commit is live, and that is the proof.
