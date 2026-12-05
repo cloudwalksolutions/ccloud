@@ -12,7 +12,7 @@ cloud. It is not a sign-in tool with extras, and not an admin tool for the datac
 | Group | What it gives a developer | Reads through |
 |---|---|---|
 | `clusters` | sign-in to a region, a `ccloud-<region>` kubeconfig context | Cloudflare Access + OIDC |
-| `app` | the app's environments, URLs and regions; `--summary` of PRs and delivery | the gateway |
+| `app` | the app's environments, URLs, regions and deploy state; `--summary` of PRs and delivery | the gateway |
 | `workflow` | the app's CI runs: list, view, logs, watch, rerun, cancel | the cluster (`ci-<app>`) |
 | `logs`, `top`, `net` | an environment's logs, resource use and traffic | the gateway |
 | `db` | tunnel, backup, restore and reset of an environment's database | the cluster |

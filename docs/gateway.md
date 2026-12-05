@@ -68,8 +68,11 @@ An environment the cloud deploys may carry `deploy`, its rollout:
 ```
 
 `state` is `synced`, `deploying`, `failed` or `out-of-sync`. `message` and `since` say what a
-deploy is waiting on or why it failed, and when it started; they are absent otherwise. A cloud
-that cannot tell leaves `deploy` out.
+deploy is waiting on or why it failed, and when it started; they are absent otherwise. `health`
+is `healthy` or whatever the cloud calls anything else, such as `progressing` or `degraded`. An
+environment deployed in several parts reports the part that most needs attention: failed, then
+deploying, then out of sync, and among equals an unhealthy one. A cloud that cannot tell leaves
+`deploy` out.
 
 ## `GET /v1/apps/{app}/resources`
 

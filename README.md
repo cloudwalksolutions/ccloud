@@ -136,7 +136,9 @@ ccloud app list
 ccloud app --summary -A
 ```
 
-`ccloud app` lists the app's environments, the region each runs in and where it serves. With
+`ccloud app` lists the app's environments, the region each runs in, where it serves and its
+deploy: `synced, healthy`, `deploying 12m ago:` with what it waits on, `failed:` with why, or
+`out-of-sync`. With
 `--summary`, from the region running its CI: every open pull request with its age, review state,
 each flow's result on its latest commit and the environment it deployed to; then, over `--weeks`
 (4 unless asked), pull requests merged and how long they took to merge and to get a first review,

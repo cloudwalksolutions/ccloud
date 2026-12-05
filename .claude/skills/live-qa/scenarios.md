@@ -8,6 +8,8 @@ environments.
 `$CC app -a <app>`
 - One row per environment, with its region and URL, sorted by name.
 - The environments match the `<env>-<app>` namespaces on each `ccloud-<region>` context.
+- Each row's deploy matches what the cloud's deployer shows for that environment. One that runs
+  several deployments shows the one needing attention: failed, then deploying, then unhealthy.
 
 ## Did my pull request's CI pass, and how have the last weeks gone?
 `$CC app -a <app> --summary`, then `$CC workflow list -a <app>`, then
