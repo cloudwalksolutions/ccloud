@@ -57,12 +57,18 @@ on stderr and the rest still print.
 ```sh
 ccloud workflow list --pr 105
 ccloud workflow list -A
+ccloud workflow list --branch feat/search -o json
 ccloud workflow view api-tests-x7k2p
 ccloud workflow watch api-tests-x7k2p --exit-status
 ccloud workflow logs api-tests-x7k2p --failed
 ccloud workflow rerun api-tests-x7k2p
 ccloud workflow cancel build-images-q9w1z
 ```
+
+`workflow list -o json` prints the runs as one JSON array, newest first, and `[]` when there are
+none. Each run has `app`, `id`, `flow`, `status`, `pr`, `branch`, `sha` and `createdAt`, with
+`startedAt` and `finishedAt` once it has started and finished. `status` is `pending`, `running`,
+`succeeded`, `failed` or `error`, and empty until the cluster picks the run up.
 
 Your app's CI runs, read through the cluster you signed in to with `clusters auth`. `list` shows
 each run's result, flow, pull request, branch and timing, newest first, and with `-A` every app's

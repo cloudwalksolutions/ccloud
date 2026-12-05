@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -18,24 +20,45 @@ import (
 var runColumns = []string{"FLOW", "PR", "BRANCH", "SHA", "ID", "ELAPSED", "AGE"}
 
 func workflowList(c *cobra.Command, region cloud.Region, app string, ci workflows.Runs) error {
-	limit, _ := c.Flags().GetInt("limit")
 	done := step(c, fmt.Sprintf("Reading %s's runs in %s", app, region.Name))
-	runs, err := listRuns(c, region, app, ci)
+	found, err := listRuns(c, region, app, ci)
 	done(err, fmt.Sprintf("Read %s's runs", app))
 	if err != nil {
 		return err
 	}
-	if len(runs) == 0 {
-		_, err := fmt.Fprintf(c.OutOrStdout(), "No runs for %s in %s.\n", app, region.Name)
-		return err
+	runs := make([]appRun, len(found))
+	for i, run := range found {
+		runs[i] = appRun{app: app, run: run}
 	}
-	now := time.Now()
-	color := paletteFor(c.OutOrStdout())
-	table := newTable(c.OutOrStdout(), append([]string{"STATUS"}, runColumns...)...)
-	for _, run := range runs[:min(len(runs), limit)] {
-		table.row(append([]string{color.status(run.Status.Phase)}, runCells(run, now)...)...)
+	return printRuns(c, runs, fmt.Sprintf("No runs for %s in %s.", app, region.Name), false)
+}
+
+type listedRun struct {
+	App        string    `json:"app"`
+	ID         string    `json:"id"`
+	Flow       string    `json:"flow"`
+	Status     string    `json:"status"`
+	PR         string    `json:"pr"`
+	Branch     string    `json:"branch"`
+	SHA        string    `json:"sha"`
+	CreatedAt  time.Time `json:"createdAt"`
+	StartedAt  time.Time `json:"startedAt,omitzero"`
+	FinishedAt time.Time `json:"finishedAt,omitzero"`
+}
+
+func listRun(app string, run workflows.Run) listedRun {
+	return listedRun{
+		App:        app,
+		ID:         run.Name(),
+		Flow:       run.Flow(),
+		Status:     strings.ToLower(run.Status.Phase),
+		PR:         run.PR(),
+		Branch:     run.Branch(),
+		SHA:        run.SHA(),
+		CreatedAt:  run.Metadata.CreationTimestamp,
+		StartedAt:  run.Status.StartedAt,
+		FinishedAt: run.Status.FinishedAt,
 	}
-	return table.print()
 }
 
 type appRun struct {
@@ -55,19 +78,46 @@ func workflowListAll(c *cobra.Command, home cloud.Cloud, apps []gateway.App) err
 			runs = append(runs, appRun{app: l.app.Name, run: run})
 		}
 	}
-	if len(runs) == 0 {
-		_, err := fmt.Fprintln(c.OutOrStdout(), "No runs for any app you may read.")
-		return err
-	}
 	slices.SortStableFunc(runs, func(a, b appRun) int {
 		return b.run.Metadata.CreationTimestamp.Compare(a.run.Metadata.CreationTimestamp)
 	})
+	return printRuns(c, runs, "No runs for any app you may read.", true)
+}
+
+func runsOutput(c *cobra.Command, _ []string) error {
+	if format, _ := c.Flags().GetString("output"); format != "table" && format != "json" {
+		return fmt.Errorf("output is table or json, not %q", format)
+	}
+	return nil
+}
+
+func printRuns(c *cobra.Command, runs []appRun, none string, namingApps bool) error {
 	limit, _ := c.Flags().GetInt("limit")
+	newest := runs[:min(len(runs), limit)]
+	if format, _ := c.Flags().GetString("output"); format == "json" {
+		listed := make([]listedRun, len(newest))
+		for i, r := range newest {
+			listed[i] = listRun(r.app, r.run)
+		}
+		return json.NewEncoder(c.OutOrStdout()).Encode(listed)
+	}
+	if len(runs) == 0 {
+		_, err := fmt.Fprintln(c.OutOrStdout(), none)
+		return err
+	}
 	now := time.Now()
 	color := paletteFor(c.OutOrStdout())
-	table := newTable(c.OutOrStdout(), append([]string{"STATUS", "APP"}, runColumns...)...)
-	for _, r := range runs[:min(len(runs), limit)] {
-		table.row(append([]string{color.status(r.run.Status.Phase), r.app}, runCells(r.run, now)...)...)
+	columns := []string{"STATUS"}
+	if namingApps {
+		columns = append(columns, "APP")
+	}
+	table := newTable(c.OutOrStdout(), append(columns, runColumns...)...)
+	for _, r := range newest {
+		cells := []string{color.status(r.run.Status.Phase)}
+		if namingApps {
+			cells = append(cells, r.app)
+		}
+		table.row(append(cells, runCells(r.run, now)...)...)
 	}
 	return table.print()
 }
@@ -105,6 +155,9 @@ func listRuns(c *cobra.Command, region cloud.Region, app string, ci workflows.Ru
 	runs, err := ci.List(c.Context(), selector.String())
 	if apierrors.IsForbidden(err) {
 		err = fmt.Errorf("you may not read %s's runs in %s (ci-%s)", app, region.Name, app)
+	}
+	if branch, _ := c.Flags().GetString("branch"); branch != "" {
+		runs = slices.DeleteFunc(runs, func(run workflows.Run) bool { return run.Branch() != branch })
 	}
 	return runs, err
 }

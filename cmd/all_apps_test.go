@@ -125,6 +125,14 @@ var _ = Describe("ccloud -A", func() {
 			Expect(out.String()).To(Equal("No runs for any app you may read.\n"))
 		})
 
+		It("prints an empty JSON array when asked for JSON and no app you may read has runs", func() {
+			ci.signIn("north1")
+
+			Expect(run("workflow", "list", "-A", "-o", "json")).To(Succeed())
+
+			Expect(out.String()).To(Equal("[]\n"))
+		})
+
 		It("names once a region you have not signed in to, and lists the runs of the others", func() {
 			south.apps = `{"apps":[
 				{"name":"cargo","environments":[{"name":"ci","namespace":"ci-cargo"}]},
@@ -165,6 +173,25 @@ var _ = Describe("ccloud -A", func() {
 				MatchRegexp(`^X\s+boats\s+api-tests\s+#12\s+fix/login\s+91ab3d0\s+api-tests-k2m8p\s+2m3s\s+20m ago$`),
 				MatchRegexp(`^✓\s+acme\s+release\s+release-m4k2p\s+4m0s\s+3h ago$`),
 			))
+		})
+
+		It("prints every app's runs as one JSON array, newest first, naming each run's app", func() {
+			latest := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+			ci.workflows("ci-acme",
+				ciRun("release-m4k2p", latest.Add(-3*time.Hour)).flow("release").finished("Succeeded", 4*time.Minute),
+				ciRun("build-images-q9w1z", latest).flow("build-images").pr("105", "3f9a2c4e1d", "feat/search").running())
+			ci.workflows("ci-boats",
+				ciRun("api-tests-k2m8p", latest.Add(-20*time.Minute)).flow("api-tests").pr("12", "91ab3d0aa", "fix/login").finished("Failed", 2*time.Minute))
+			ci.signIn("north1")
+
+			Expect(run("workflow", "list", "-A", "-o", "json", "-L", "2")).To(Succeed())
+
+			Expect(out.String()).To(MatchJSON(`[
+				{"app": "acme", "id": "build-images-q9w1z", "flow": "build-images", "status": "running", "pr": "105", "branch": "feat/search", "sha": "3f9a2c4e1d",
+				 "createdAt": "2026-01-02T03:04:05Z", "startedAt": "2026-01-02T03:04:05Z"},
+				{"app": "boats", "id": "api-tests-k2m8p", "flow": "api-tests", "status": "failed", "pr": "12", "branch": "fix/login", "sha": "91ab3d0aa",
+				 "createdAt": "2026-01-02T02:44:05Z", "startedAt": "2026-01-02T02:44:05Z", "finishedAt": "2026-01-02T02:46:05Z"}
+			]`))
 		})
 
 		It("narrows every app's runs to one flow and pull request, and to the newest few of them all", func() {

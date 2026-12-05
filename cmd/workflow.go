@@ -22,11 +22,14 @@ func workflowCmd(home cloud.Cloud) *cobra.Command {
 	list := ciCmd(home, &cobra.Command{
 		Use:     "list [--app <app>]",
 		Short:   "List an app's recent CI runs, newest first",
-		Example: "  ccloud workflow list --pr 105",
+		Example: "  ccloud workflow list --pr 105\n  ccloud workflow list --branch feat/search -o json",
 	}, workflowList)
 	list.Flags().String("flow", "", "only this flow, e.g. api-tests")
 	list.Flags().String("pr", "", "only runs for this pull request number")
+	list.Flags().String("branch", "", "only runs for this branch")
 	list.Flags().IntP("limit", "L", 20, "at most this many runs")
+	list.Flags().StringP("output", "o", "table", "table, or json (the runs as one array)")
+	list.PreRunE = runsOutput
 	orAllApps(home, list, func(c *cobra.Command, apps []gateway.App) error { return workflowListAll(c, home, apps) })
 	workflow.AddCommand(list)
 	workflow.AddCommand(runCmd(home, &cobra.Command{

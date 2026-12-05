@@ -13,9 +13,13 @@ allowed-tools:
 
 ## 1. Find the run
 - **List runs.** `ccloud workflow list` shows the latest runs with status, flow, PR, branch, SHA,
-  ID, elapsed time and age. Narrow it with `--pr <number>` or `--flow <flow>`. With no PR named,
-  use the current branch's (`gh pr view --json number`). `workflow` commands always read the
-  app's CI; they take no `-e`.
+  ID, elapsed time and age. Narrow it with `--pr <number>`, `--branch <branch>` or `--flow <flow>`.
+  With no PR named, use the current branch's (`gh pr view --json number`). `workflow` commands
+  always read the app's CI; they take no `-e`.
+- **Read runs in a script.** `ccloud workflow list -o json` prints one JSON array, newest first,
+  and `[]` when there are none. Each run has `app`, `id`, `flow`, `status`, `pr`, `branch`, `sha`,
+  `createdAt`, and `startedAt` and `finishedAt` once it has them. `status` is `pending`,
+  `running`, `succeeded`, `failed` or `error`, and empty until the cluster picks the run up.
 - **Take every failed flow at the SHA.** Several flows often fail on the same commit, for example
   unit tests and system tests. Their causes can differ.
 - **Check the SHA.** It must be the commit you think it is. An old run on a branch that has moved
