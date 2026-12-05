@@ -6,15 +6,24 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var lasting = []string{"prod", "stage", "ci"}
 
 type Environment struct {
-	Name      string `json:"name"`
-	Namespace string `json:"namespace"`
-	URL       string `json:"url,omitempty"`
-	Region    string `json:"-"`
+	Name      string  `json:"name"`
+	Namespace string  `json:"namespace"`
+	URL       string  `json:"url,omitempty"`
+	Deploy    *Deploy `json:"deploy,omitempty"`
+	Region    string  `json:"-"`
+}
+
+type Deploy struct {
+	State   string    `json:"state"`
+	Health  string    `json:"health,omitempty"`
+	Message string    `json:"message,omitempty"`
+	Since   time.Time `json:"since,omitzero"`
 }
 
 func (e Environment) Lasting() bool { return slices.Contains(lasting, e.Name) }

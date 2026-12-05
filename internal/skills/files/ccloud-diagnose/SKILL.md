@@ -67,6 +67,9 @@ and namespace from step 0.
 
 ## 3. What changed?
 Most incidents follow a change. Line up the onset against these:
+- `ccloud app` shows each environment's deploy: `synced`, `deploying` with how long and what it
+  waits on, or `failed` and why. An environment stuck deploying, for example retrying a migration,
+  runs older code than you think; that is the cause to report, not the app's code.
 - `ccloud workflow list` shows CI runs, with branch, SHA and age. `--flow release` shows when
   each release ran.
 - `ccloud app --summary` shows open PRs with their feature environments, and totals of merges

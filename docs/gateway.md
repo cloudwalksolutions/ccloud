@@ -60,6 +60,17 @@ The environments this region hosts for the app that the caller may read.
 `url` is absent when the environment serves nothing. An empty list means this region hosts none the
 caller can see.
 
+An environment the cloud deploys may carry `deploy`, its rollout:
+
+```json
+{"name": "prod", "namespace": "prod-acme", "deploy": {"state": "deploying", "health": "progressing",
+  "message": "waiting for the migration", "since": "2026-12-05T00:05:00Z", "images": ["registry.example/acme/api:3f9a2c4"]}}
+```
+
+`state` is `synced`, `deploying`, `failed` or `out-of-sync`. `message` and `since` say what a
+deploy is waiting on or why it failed, and when it started; they are absent otherwise. A cloud
+that cannot tell leaves `deploy` out.
+
 ## `GET /v1/apps/{app}/resources`
 
 Query: `env` (optional, one environment). What each container of those environments uses, and the
