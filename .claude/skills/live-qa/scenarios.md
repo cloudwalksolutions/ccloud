@@ -79,7 +79,7 @@ restore loses nothing).
 
 ## Set a secret the environment needs
 In `<app>`'s repo, with its local env file holding a key its feature environment declares:
-`$CC env push -e <env> --dry-run <KEY>`, then the same with a key the file lacks, with a key the
+`$CC secrets push -e <env> --dry-run <KEY>`, then the same with a key the file lacks, with a key the
 environment does not declare, and with `-e prod` as a developer. Only `--dry-run`: nothing is
 pushed.
 - The plan names the project, each key's secret, and `changed`, `first version` or `unchanged`,

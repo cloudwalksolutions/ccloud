@@ -21,26 +21,26 @@ import (
 	"github.com/cloudwalksolutions/ccloud/internal/secretmanager"
 )
 
-func envCmd(home cloud.Cloud) *cobra.Command {
-	env := &cobra.Command{
-		Use:   "env",
-		Short: "Your app's environment variables: set your machine up like its feature environments",
+func secretsCmd(home cloud.Cloud) *cobra.Command {
+	secrets := &cobra.Command{
+		Use:   "secrets",
+		Short: "Your app's secrets: copy them into your local env file, and push changed ones back",
 	}
 	pull := &cobra.Command{
 		Use:     "pull [--env <feature env>] [--force]",
 		Short:   "Write the secrets a feature environment's API gets into your local env file",
-		Example: "  ccloud env pull\n  ccloud env pull -e feat-new-checkout --force",
+		Example: "  ccloud secrets pull\n  ccloud secrets pull -e feat-new-checkout --force",
 		Args:    cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			return envPull(c, home)
+			return secretsPull(c, home)
 		},
 	}
 	pull.Flags().StringP("env", "e", "", "the feature environment to copy; the app's only one when left out")
 	pull.Flags().StringP("region", "r", "", "the region running it; found for you when left out")
 	pull.Flags().BoolP("force", "f", false, "replace values in your env file that differ from the environment's")
 	pull.Flags().String("file", home.Env.File, "the env file to write, from the repo's root")
-	env.AddCommand(pull, envPushCmd(home))
-	return env
+	secrets.AddCommand(pull, secretsPushCmd(home))
+	return secrets
 }
 
 func appRepo(c *cobra.Command, home cloud.Cloud) (string, string, error) {
@@ -52,7 +52,7 @@ func appRepo(c *cobra.Command, home cloud.Cloud) (string, string, error) {
 	return root, app, err
 }
 
-func envPull(c *cobra.Command, home cloud.Cloud) error {
+func secretsPull(c *cobra.Command, home cloud.Cloud) error {
 	root, app, err := appRepo(c, home)
 	if err != nil {
 		return err
@@ -216,7 +216,7 @@ func refused(named, verb string, secrets []externalsecrets.Secret, failures []er
 
 func featureEnv(c *cobra.Command, home cloud.Cloud, named, env string) (string, cloud.Region, error) {
 	if (app.Environment{Name: env}).Lasting() {
-		return "", cloud.Region{}, fmt.Errorf("env pull copies a feature environment, whose secrets come from the dev project; %s is not one", env)
+		return "", cloud.Region{}, fmt.Errorf("secrets pull copies a feature environment, whose secrets come from the dev project; %s is not one", env)
 	}
 	if env != "" {
 		name, _ := c.Flags().GetString("region")

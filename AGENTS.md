@@ -16,8 +16,8 @@ cloud. It is not a sign-in tool with extras, and not an admin tool for the datac
 | `workflow` | the app's CI runs: list, view, logs, watch, rerun, cancel | the cluster (`ci-<app>`) |
 | `logs`, `top`, `net` | an environment's logs, resource use and traffic | the gateway |
 | `db` | tunnel, backup, restore and reset of an environment's database | the cluster |
-| `env pull` | a feature environment's variables in the local env file | the cluster |
-| `env push` | new versions of the secrets an environment declares, from the local env file, for the keys named | the cluster, then Secret Manager |
+| `secrets pull` | a feature environment's secrets in the local env file | the cluster, then Secret Manager |
+| `secrets push` | new versions of the secrets an environment declares, from the local env file, for the keys named | the cluster, then Secret Manager |
 | `skills install` | skills that teach Claude Code and pi to use all of the above | nothing; embedded |
 
 Inside an app repo, the cloud's repo directory (`.ccloud` unless the cloud says otherwise) names the
@@ -89,7 +89,7 @@ Always use the project's canonical targets above, never raw tooling.
 - `internal/gateway` — the client for the gateway contract (`logs`, `top`, `net`, `app`).
 - `internal/app` — environments, usage and traffic as `app`, `top` and `net` show them.
 - `internal/workflows`, `internal/database` — what `workflow` and `db` do, below their commands.
-- `internal/dotenv`, `internal/externalsecrets`, `internal/secretmanager` — `env pull`: which
+- `internal/dotenv`, `internal/externalsecrets`, `internal/secretmanager` — `secrets pull` and `push`: which
   keys an environment has, where their values live, and the local env file.
 - `internal/repo` — finding the app from the repo directory.
 - `internal/skills` — the skills `ccloud skills install` embeds and writes.

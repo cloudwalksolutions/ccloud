@@ -20,14 +20,14 @@ import (
 	"github.com/cloudwalksolutions/ccloud/internal/secretmanager"
 )
 
-func envPushCmd(home cloud.Cloud) *cobra.Command {
+func secretsPushCmd(home cloud.Cloud) *cobra.Command {
 	push := &cobra.Command{
 		Use:     "push --env <env> [--dry-run] [--yes] [--force] KEY [KEY…]",
 		Short:   "Add new versions of an environment's secrets from your local env file, only the keys you name",
-		Example: "  ccloud env push -e feat-new-checkout --dry-run STRIPE_KEY\n  ccloud env push -e stage STRIPE_KEY STRIPE_PUBLIC_KEY",
+		Example: "  ccloud secrets push -e feat-new-checkout --dry-run STRIPE_KEY\n  ccloud secrets push -e stage STRIPE_KEY STRIPE_PUBLIC_KEY",
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(c *cobra.Command, keys []string) error {
-			return envPush(c, home, keys)
+			return secretsPush(c, home, keys)
 		},
 	}
 	push.Flags().StringP("env", "e", "", "the environment whose secrets to set")
@@ -45,7 +45,7 @@ type pushRequest struct {
 	vars            []dotenv.Var
 }
 
-func envPush(c *cobra.Command, home cloud.Cloud, keys []string) error {
+func secretsPush(c *cobra.Command, home cloud.Cloud, keys []string) error {
 	request, err := requested(c, home, keys)
 	if err != nil {
 		return err

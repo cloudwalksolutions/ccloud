@@ -210,11 +210,11 @@ to type the environment's name first; `--dangerously-restore` skips that. `--fro
 backup another region copied off-site, which is how an environment's data moves with it. Only
 admins may restore stage and prod, and prod is preceded by a caution.
 
-## Env
+## Secrets
 
 ```sh
-ccloud env pull
-ccloud env pull -e feat-new-checkout --force
+ccloud secrets pull
+ccloud secrets pull -e feat-new-checkout --force
 ```
 
 Run inside an app repo. It writes the secrets a feature environment's API gets into your local env
@@ -227,8 +227,8 @@ another env file, from the repo's root. Your own settings, such as the database 
 touched. It names each key it added or changed, never a value.
 
 ```sh
-ccloud env push -e feat-new-checkout --dry-run STRIPE_KEY
-ccloud env push -e stage STRIPE_KEY STRIPE_PUBLIC_KEY
+ccloud secrets push -e feat-new-checkout --dry-run STRIPE_KEY
+ccloud secrets push -e stage STRIPE_KEY STRIPE_PUBLIC_KEY
 ```
 
 The careful opposite: it adds a new version of an environment's secrets from your env file, only

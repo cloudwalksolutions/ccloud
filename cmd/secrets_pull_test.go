@@ -20,7 +20,7 @@ import (
 	"github.com/cloudwalksolutions/ccloud/internal/cloud"
 )
 
-var _ = Describe("ccloud env pull", func() {
+var _ = Describe("ccloud secrets pull", func() {
 	var (
 		out, errs    *bytes.Buffer
 		north, south *fakeGateway
@@ -44,18 +44,18 @@ var _ = Describe("ccloud env pull", func() {
 	It("needs the app's repo, which is where the env file goes", func() {
 		in(GinkgoT().TempDir())
 
-		err := run("env", "pull", "-e", "feat-x", "-r", "north1")
+		err := run("secrets", "pull", "-e", "feat-x", "-r", "north1")
 
-		Expect(err).To(MatchError("run ccloud env pull inside the app's repo"))
+		Expect(err).To(MatchError("run ccloud secrets pull inside the app's repo"))
 	})
 
 	DescribeTable("copies only a feature environment, whose secrets come from the dev project",
 		func(env string) {
 			in(acmeRepo())
 
-			err := run("env", "pull", "-e", env, "-r", "north1")
+			err := run("secrets", "pull", "-e", env, "-r", "north1")
 
-			Expect(err).To(MatchError("env pull copies a feature environment, whose secrets come from the dev project; " + env + " is not one"))
+			Expect(err).To(MatchError("secrets pull copies a feature environment, whose secrets come from the dev project; " + env + " is not one"))
 		},
 		Entry("not stage", "stage"),
 		Entry("not prod", "prod"),
@@ -65,7 +65,7 @@ var _ = Describe("ccloud env pull", func() {
 	It("says so when no feature environment is running to copy", func() {
 		in(acmeRepo())
 
-		err := run("env", "pull")
+		err := run("secrets", "pull")
 
 		Expect(err).To(MatchError("no feature environment of acme is running to copy; open a pull request, or name one with -e"))
 	})
@@ -74,7 +74,7 @@ var _ = Describe("ccloud env pull", func() {
 		north.hosts = []string{"ci", "feat-a", "feat-b"}
 		in(acmeRepo())
 
-		err := run("env", "pull")
+		err := run("secrets", "pull")
 
 		Expect(err).To(MatchError("acme has 2 feature environments running, feat-a and feat-b; name the one to copy with -e"))
 	})
@@ -118,7 +118,7 @@ var _ = Describe("ccloud env pull", func() {
   *) [ -f "$0.signed-in" ] && echo adc-token || { echo "Your default credentials were not found." >&2; exit 1; } ;;
 esac`)
 
-			Expect(run("env", "pull")).To(Succeed())
+			Expect(run("secrets", "pull")).To(Succeed())
 
 			Expect(errs.String()).To(HaveSuffix("gets…\nSigning you in to Google to read acme's secrets…\nCredentials saved.\nReading 2 of acme's secrets from Google Secret Manager…\n"))
 			Expect(out.String()).To(HavePrefix("src/api/.env, from acme's feat-x in north1:\n"))
@@ -131,7 +131,7 @@ esac`)
   *) [ -f "$0.signed-in" ] && echo stale-token || exit 1 ;;
 esac`)
 
-			err := run("env", "pull")
+			err := run("secrets", "pull")
 
 			Expect(err).To(MatchError("your Google sign-in was refused for acme's secrets, so nothing was pulled"))
 		})
@@ -139,7 +139,7 @@ esac`)
 		It("writes nothing when you do not finish signing in to Google", func() {
 			tool(bin, "gcloud", `[ "$*" = "auth application-default login" ] && { echo "Aborted by user." >&2; exit 1; }; exit 1`)
 
-			err := run("env", "pull")
+			err := run("secrets", "pull")
 
 			Expect(err).To(MatchError("signing in to Google failed, so nothing was pulled"))
 			Expect(filepath.Join(repo, "src", "api", ".env")).NotTo(BeAnExistingFile())
@@ -148,7 +148,7 @@ esac`)
 		It("names the secrets you may not read, and writes none, when you are not one of the app's developers", func() {
 			secrets.refused = map[string]bool{"acme-dev/nonprod-stripe-key": true}
 
-			err := run("env", "pull")
+			err := run("secrets", "pull")
 
 			Expect(err).To(MatchError("you may not read acme's nonprod-stripe-key in acme-dev; ask to be added to acme's developers"))
 			Expect(filepath.Join(repo, "src", "api", ".env")).NotTo(BeAnExistingFile())
@@ -169,7 +169,7 @@ esac`)
 				}
 			}
 
-			Expect(run("env", "pull")).To(Succeed())
+			Expect(run("secrets", "pull")).To(Succeed())
 
 			Expect(together.Load()).To(BeEquivalentTo(2))
 		})
@@ -177,7 +177,7 @@ esac`)
 		It("names a secret the environment expects that its project lacks", func() {
 			delete(secrets.values, "acme-dev/nonprod-secret-key")
 
-			err := run("env", "pull")
+			err := run("secrets", "pull")
 
 			Expect(err).To(MatchError("reading nonprod-secret-key from acme-dev: secret manager answered 404"))
 		})
@@ -185,7 +185,7 @@ esac`)
 		It("says so when Secret Manager cannot be reached", func() {
 			home.Env.SecretManager = "http://127.0.0.1:1"
 
-			err := run("env", "pull")
+			err := run("secrets", "pull")
 
 			Expect(err).To(MatchError(ContainSubstring("reading nonprod-stripe-key from acme-dev: ")))
 		})
@@ -193,19 +193,19 @@ esac`)
 		It("copies the feature environment you name, wherever it runs", func() {
 			north.hosts = []string{"feat-x", "feat-y"}
 
-			Expect(run("env", "pull", "-e", "feat-x")).To(Succeed())
+			Expect(run("secrets", "pull", "-e", "feat-x")).To(Succeed())
 
 			Expect(out.String()).To(HavePrefix("src/api/.env, from acme's feat-x in north1:\n"))
 		})
 
 		It("sends you to sign in to the region running the environment", func() {
-			err := run("env", "pull", "-e", "feat-x", "-r", "south1")
+			err := run("secrets", "pull", "-e", "feat-x", "-r", "south1")
 
 			Expect(err).To(MatchError("you have not signed in to south1 yet; run ccloud clusters auth --region south1"))
 		})
 
 		It("says so when the environment runs no API to copy", func() {
-			err := run("env", "pull", "-e", "feat-z", "-r", "north1")
+			err := run("secrets", "pull", "-e", "feat-z", "-r", "north1")
 
 			Expect(err).To(MatchError("acme's feat-z in north1 runs no web to copy"))
 		})
@@ -213,7 +213,7 @@ esac`)
 		It("names the secret store it could not find, rather than blaming the API", func() {
 			delete(cluster.objects, "/apis/external-secrets.io/v1/namespaces/feat-x-acme/secretstores/secret-store")
 
-			err := run("env", "pull")
+			err := run("secrets", "pull")
 
 			Expect(err).To(MatchError(HavePrefix("reading secret store secret-store: ")))
 		})
@@ -221,13 +221,13 @@ esac`)
 		It("says so when it cannot ask where the app's environments run", func() {
 			south.refuse = http.StatusBadGateway
 
-			err := run("env", "pull")
+			err := run("secrets", "pull")
 
 			Expect(err).To(MatchError(HavePrefix("asking south1 where acme runs")))
 		})
 
 		It("writes the secrets the environment's API gets, under the names it gets them, into a new env file", func() {
-			Expect(run("env", "pull")).To(Succeed())
+			Expect(run("secrets", "pull")).To(Succeed())
 
 			Expect(envFile()).To(Equal("STRIPE_KEY=sk_test_123\nSECRET_KEY=\"has space #hash\"\n"))
 			Expect(out.String()).To(Equal("src/api/.env, from acme's feat-x in north1:\n  added    STRIPE_KEY\n  added    SECRET_KEY\n"))
@@ -238,7 +238,7 @@ esac`)
 			Expect(os.MkdirAll(filepath.Join(repo, "src", "web"), 0o755)).To(Succeed())
 			in(filepath.Join(repo, "src", "web"))
 
-			Expect(run("env", "pull", "--file", "server/.env.local")).To(Succeed())
+			Expect(run("secrets", "pull", "--file", "server/.env.local")).To(Succeed())
 
 			written, err := os.ReadFile(filepath.Join(repo, "server", ".env.local"))
 			Expect(err).NotTo(HaveOccurred())
@@ -249,7 +249,7 @@ esac`)
 		It("adds only what your env file lacks, leaving your own settings and notes as they are", func() {
 			writeEnvFile("# local\nDB_HOST=localhost\nSECRET_KEY=\"has space #hash\"\n")
 
-			Expect(run("env", "pull")).To(Succeed())
+			Expect(run("secrets", "pull")).To(Succeed())
 
 			Expect(envFile()).To(Equal("# local\nDB_HOST=localhost\nSECRET_KEY=\"has space #hash\"\nSTRIPE_KEY=sk_test_123\n"))
 			Expect(out.String()).To(Equal("src/api/.env, from acme's feat-x in north1:\n  added    STRIPE_KEY\n1 unchanged.\n"))
@@ -259,7 +259,7 @@ esac`)
 			GinkgoT().Setenv("CLICOLOR_FORCE", "1")
 			writeEnvFile("STRIPE_KEY=sk_live_999\n")
 
-			Expect(run("env", "pull", "--force")).To(Succeed())
+			Expect(run("secrets", "pull", "--force")).To(Succeed())
 
 			Expect(out.String()).To(ContainSubstring("  \x1b[32madded  \x1b[0m  SECRET_KEY\n"))
 			Expect(out.String()).To(ContainSubstring("  \x1b[33mchanged\x1b[0m  STRIPE_KEY\n"))
@@ -268,7 +268,7 @@ esac`)
 		It("says your env file already matches when it has every value", func() {
 			writeEnvFile("STRIPE_KEY=sk_test_123\nSECRET_KEY=\"has space #hash\"\n")
 
-			Expect(run("env", "pull")).To(Succeed())
+			Expect(run("secrets", "pull")).To(Succeed())
 
 			Expect(out.String()).To(Equal("src/api/.env already matches acme's feat-x in north1.\n"))
 		})
@@ -276,7 +276,7 @@ esac`)
 		It("starts its additions on their own line when your file's last line has no newline", func() {
 			writeEnvFile("DB_HOST=localhost")
 
-			Expect(run("env", "pull")).To(Succeed())
+			Expect(run("secrets", "pull")).To(Succeed())
 
 			Expect(envFile()).To(HavePrefix("DB_HOST=localhost\nSTRIPE_KEY=sk_test_123\n"))
 		})
@@ -284,7 +284,7 @@ esac`)
 		It("changes nothing when a value differs, showing the start of each so you can tell which to keep", func() {
 			writeEnvFile("STRIPE_KEY=sk_live_999\n")
 
-			err := run("env", "pull")
+			err := run("secrets", "pull")
 
 			Expect(err).To(MatchError("src/api/.env differs from acme's feat-x; pass --force to replace:\n  STRIPE_KEY  sk_l… → sk_t…"))
 			Expect(envFile()).To(Equal("STRIPE_KEY=sk_live_999\n"))
@@ -293,7 +293,7 @@ esac`)
 		It("replaces values that differ where they stand, when you force it", func() {
 			writeEnvFile("# mine\nSTRIPE_KEY=sk_live_999\nOTHER=1\n")
 
-			Expect(run("env", "pull", "--force")).To(Succeed())
+			Expect(run("secrets", "pull", "--force")).To(Succeed())
 
 			Expect(envFile()).To(Equal("# mine\nSTRIPE_KEY=sk_test_123\nOTHER=1\nSECRET_KEY=\"has space #hash\"\n"))
 			Expect(out.String()).To(Equal("src/api/.env, from acme's feat-x in north1:\n  added    SECRET_KEY\n  changed  STRIPE_KEY\n"))

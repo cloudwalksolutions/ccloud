@@ -16,7 +16,7 @@ import (
 	"github.com/cloudwalksolutions/ccloud/internal/cloud"
 )
 
-var _ = Describe("ccloud env push", func() {
+var _ = Describe("ccloud secrets push", func() {
 	var (
 		out, errs    *bytes.Buffer
 		north, south *fakeGateway
@@ -40,23 +40,23 @@ var _ = Describe("ccloud env push", func() {
 	It("needs the app's repo, which is where the env file is", func() {
 		in(GinkgoT().TempDir())
 
-		err := run("env", "push", "-e", "feat-x", "STRIPE_KEY")
+		err := run("secrets", "push", "-e", "feat-x", "STRIPE_KEY")
 
-		Expect(err).To(MatchError("run ccloud env push inside the app's repo"))
+		Expect(err).To(MatchError("run ccloud secrets push inside the app's repo"))
 	})
 
 	It("needs the environment named, since every one has secrets of its own", func() {
 		in(acmeRepo())
 
-		err := run("env", "push", "STRIPE_KEY")
+		err := run("secrets", "push", "STRIPE_KEY")
 
-		Expect(err).To(MatchError("which environment? ccloud env push --env <env>, such as prod, stage, ci or a feature environment's name"))
+		Expect(err).To(MatchError("which environment? ccloud secrets push --env <env>, such as prod, stage, ci or a feature environment's name"))
 	})
 
 	It("refuses to push without a terminal to confirm on, unless told to plan or to push unasked", func() {
 		in(acmeRepo())
 
-		err := run("env", "push", "-e", "feat-x", "STRIPE_KEY")
+		err := run("secrets", "push", "-e", "feat-x", "STRIPE_KEY")
 
 		Expect(err).To(MatchError("pushing adds versions to acme's secrets; pass --dry-run to see what would change, or --yes to push without confirming"))
 	})
@@ -66,7 +66,7 @@ var _ = Describe("ccloud env push", func() {
 		in(repo)
 		writeEnv(repo, "STRIPE_KEY=sk_test_123\nSECRET_KEY=\n")
 
-		err := run("env", "push", "-e", "feat-x", "--dry-run", "STRIPE_KEY", "SECRET_KEY")
+		err := run("secrets", "push", "-e", "feat-x", "--dry-run", "STRIPE_KEY", "SECRET_KEY")
 
 		Expect(err).To(MatchError("SECRET_KEY has no value in src/api/.env"))
 		Expect(north.asked).To(BeEmpty())
@@ -102,7 +102,7 @@ var _ = Describe("ccloud env push", func() {
 		})
 
 		It("names a key the environment's API does not get from a secret, and creates nothing", func() {
-			err := run("env", "push", "-e", "feat-x", "--dry-run", "STRIPE_KEY", "STRIPE_FOO")
+			err := run("secrets", "push", "-e", "feat-x", "--dry-run", "STRIPE_KEY", "STRIPE_FOO")
 
 			Expect(err).To(MatchError("acme's feat-x gives its server no STRIPE_FOO from a secret; declare it in the app's chart and deploy before pushing"))
 			Expect(secrets.requests).To(BeEmpty())
@@ -111,9 +111,9 @@ var _ = Describe("ccloud env push", func() {
 		It("refuses a secret the platform publishes itself, which would only be overwritten", func() {
 			home.Env.Published = []string{"^nonprod-secret-"}
 
-			err := run("env", "push", "-e", "feat-x", "--dry-run", "STRIPE_KEY", "SECRET_KEY")
+			err := run("secrets", "push", "-e", "feat-x", "--dry-run", "STRIPE_KEY", "SECRET_KEY")
 
-			Expect(err).To(MatchError("the platform publishes nonprod-secret-key itself; ccloud env push cannot set it"))
+			Expect(err).To(MatchError("the platform publishes nonprod-secret-key itself; ccloud secrets push cannot set it"))
 			Expect(secrets.requests).To(BeEmpty())
 		})
 
@@ -121,7 +121,7 @@ var _ = Describe("ccloud env push", func() {
 			func(value, env, kind string) {
 				writeEnv(repo, "STRIPE_KEY="+value+"\n")
 
-				err := run("env", "push", "-e", env, "--dry-run", "STRIPE_KEY")
+				err := run("secrets", "push", "-e", env, "--dry-run", "STRIPE_KEY")
 
 				Expect(err).To(MatchError("STRIPE_KEY looks like a " + kind + " key, which " + env + " must not get; pass --force if you mean it"))
 				Expect(secrets.requests).To(BeEmpty())
@@ -134,7 +134,7 @@ var _ = Describe("ccloud env push", func() {
 		It("names a secret the project does not hold, and never creates it", func() {
 			delete(secrets.values, "acme-dev/nonprod-stripe-key")
 
-			err := run("env", "push", "-e", "feat-x", "--yes", "STRIPE_KEY", "SECRET_KEY")
+			err := run("secrets", "push", "-e", "feat-x", "--yes", "STRIPE_KEY", "SECRET_KEY")
 
 			Expect(err).To(MatchError("no secret nonprod-stripe-key in acme-dev; the app's project must declare it before a version can be added"))
 			Expect(secrets.added).To(BeEmpty())
@@ -144,7 +144,7 @@ var _ = Describe("ccloud env push", func() {
 			delete(secrets.values, "acme-dev/nonprod-secret-key")
 			secrets.empty = map[string]bool{"acme-dev/nonprod-secret-key": true}
 
-			Expect(run("env", "push", "-e", "feat-x", "--dry-run", "STRIPE_KEY", "SECRET_KEY")).To(Succeed())
+			Expect(run("secrets", "push", "-e", "feat-x", "--dry-run", "STRIPE_KEY", "SECRET_KEY")).To(Succeed())
 
 			Expect(out.String()).To(Equal("src/api/.env → acme's feat-x secrets in acme-dev:\n" +
 				"  STRIPE_KEY  nonprod-stripe-key  changed        sk_t… → sk_t…\n" +
@@ -157,7 +157,7 @@ var _ = Describe("ccloud env push", func() {
 		It("adds no version when every value is already the latest, so re-running piles nothing up", func() {
 			writeEnv(repo, "STRIPE_KEY=sk_test_000\nSECRET_KEY=\"has space #hash\"\n")
 
-			Expect(run("env", "push", "-e", "feat-x", "--yes", "STRIPE_KEY", "SECRET_KEY")).To(Succeed())
+			Expect(run("secrets", "push", "-e", "feat-x", "--yes", "STRIPE_KEY", "SECRET_KEY")).To(Succeed())
 
 			Expect(out.String()).To(Equal("src/api/.env already matches acme's feat-x secrets in acme-dev.\n"))
 			Expect(secrets.added).To(BeEmpty())
@@ -166,7 +166,7 @@ var _ = Describe("ccloud env push", func() {
 		It("adds a version of each secret that would change, then says when the environment reads it", func() {
 			cluster.refreshes("feat-x-acme", "1h")
 
-			Expect(run("env", "push", "-e", "feat-x", "--yes", "STRIPE_KEY", "SECRET_KEY")).To(Succeed())
+			Expect(run("secrets", "push", "-e", "feat-x", "--yes", "STRIPE_KEY", "SECRET_KEY")).To(Succeed())
 
 			Expect(out.String()).To(Equal("src/api/.env → acme's feat-x secrets in acme-dev:\n" +
 				"  STRIPE_KEY  nonprod-stripe-key  changed    sk_t… → sk_t…\n" +
@@ -180,7 +180,7 @@ var _ = Describe("ccloud env push", func() {
 		It("pushes nothing when what you type is not the environment's name", func() {
 			atTerminal("prod\n")
 
-			err := run("env", "push", "-e", "feat-x", "STRIPE_KEY")
+			err := run("secrets", "push", "-e", "feat-x", "STRIPE_KEY")
 
 			Expect(out.String()).To(HaveSuffix("  STRIPE_KEY  nonprod-stripe-key  changed  sk_t… → sk_t…\nThis adds 1 version in acme-dev.\nType feat-x to push it: "))
 			Expect(err).To(MatchError(`you typed "prod", not "feat-x"; nothing was pushed`))
@@ -192,7 +192,7 @@ var _ = Describe("ccloud env push", func() {
 			writeEnv(repo, "STRIPE_KEY=sk_live_999\n")
 			secrets.values["acme-prod/prod-stripe-key"] = "sk_live_000"
 
-			Expect(run("env", "push", "-e", "prod", "STRIPE_KEY")).To(Succeed())
+			Expect(run("secrets", "push", "-e", "prod", "STRIPE_KEY")).To(Succeed())
 
 			Expect(errs.String()).To(HavePrefix("CAUTION: these are acme's production secrets, and a wrong value breaks the live app at its next refresh.\n"))
 			Expect(out.String()).To(HaveSuffix("Type prod to push it: Pushed 1 secret to acme-prod; prod reads it at its next refresh.\n"))
@@ -204,7 +204,7 @@ var _ = Describe("ccloud env push", func() {
 			writeEnv(repo, "STRIPE_KEY=sk_live_999\n")
 			secrets.refused = map[string]bool{"acme-prod/prod-stripe-key": true}
 
-			err := run("env", "push", "-e", "prod", "--yes", "STRIPE_KEY")
+			err := run("secrets", "push", "-e", "prod", "--yes", "STRIPE_KEY")
 
 			Expect(err).To(MatchError("you may not read acme's prod-stripe-key in acme-prod, so nothing was pushed"))
 			Expect(secrets.added).To(BeEmpty())
@@ -213,7 +213,7 @@ var _ = Describe("ccloud env push", func() {
 		It("says so when you may read but not push, naming each secret refused", func() {
 			secrets.readOnly = map[string]bool{"acme-dev/nonprod-stripe-key": true}
 
-			err := run("env", "push", "-e", "feat-x", "--yes", "STRIPE_KEY")
+			err := run("secrets", "push", "-e", "feat-x", "--yes", "STRIPE_KEY")
 
 			Expect(err).To(MatchError("you may not push acme's nonprod-stripe-key in acme-dev"))
 			Expect(secrets.added).To(BeEmpty())
@@ -222,7 +222,7 @@ var _ = Describe("ccloud env push", func() {
 		It("pushes nothing when you do not finish signing in to Google", func() {
 			tool(bin, "gcloud", `[ "$*" = "auth application-default login" ] && { echo "Aborted by user." >&2; exit 1; }; exit 1`)
 
-			err := run("env", "push", "-e", "feat-x", "--yes", "STRIPE_KEY")
+			err := run("secrets", "push", "-e", "feat-x", "--yes", "STRIPE_KEY")
 
 			Expect(err).To(MatchError("signing in to Google failed, so nothing was pushed"))
 			Expect(secrets.requests).To(BeEmpty())
@@ -231,25 +231,25 @@ var _ = Describe("ccloud env push", func() {
 		It("stops rather than signing you in again when Google refuses your sign-in", func() {
 			tool(bin, "gcloud", `echo stale-token`)
 
-			err := run("env", "push", "-e", "feat-x", "--yes", "STRIPE_KEY")
+			err := run("secrets", "push", "-e", "feat-x", "--yes", "STRIPE_KEY")
 
 			Expect(err).To(MatchError("your Google sign-in was refused for acme's secrets, so nothing was pushed"))
 		})
 
 		It("lists the environments that exist when you name one that does not", func() {
-			err := run("env", "push", "-e", "feat-z", "--yes", "STRIPE_KEY")
+			err := run("secrets", "push", "-e", "feat-z", "--yes", "STRIPE_KEY")
 
 			Expect(err).To(MatchError("no region hosts acme's feat-z; it has ci (north1), stage (north1), feat-x (north1), prod (north1)"))
 		})
 
 		It("sends you to sign in to the region running the environment", func() {
-			err := run("env", "push", "-e", "feat-x", "-r", "south1", "--yes", "STRIPE_KEY")
+			err := run("secrets", "push", "-e", "feat-x", "-r", "south1", "--yes", "STRIPE_KEY")
 
 			Expect(err).To(MatchError("you have not signed in to south1 yet; run ccloud clusters auth --region south1"))
 		})
 
 		It("says so when the environment runs no API whose secrets to push", func() {
-			err := run("env", "push", "-e", "ci", "--yes", "STRIPE_KEY")
+			err := run("secrets", "push", "-e", "ci", "--yes", "STRIPE_KEY")
 
 			Expect(err).To(MatchError("acme's ci in north1 runs no web whose secrets to push"))
 		})
@@ -257,7 +257,7 @@ var _ = Describe("ccloud env push", func() {
 		It("says so when Secret Manager cannot be reached", func() {
 			home.Env.SecretManager = "http://127.0.0.1:1"
 
-			err := run("env", "push", "-e", "feat-x", "--yes", "STRIPE_KEY")
+			err := run("secrets", "push", "-e", "feat-x", "--yes", "STRIPE_KEY")
 
 			Expect(err).To(MatchError(ContainSubstring("reading nonprod-stripe-key from acme-dev: ")))
 		})
@@ -265,7 +265,7 @@ var _ = Describe("ccloud env push", func() {
 		It("names a secret Secret Manager would not take a version of", func() {
 			secrets.failing = map[string]bool{"acme-dev/nonprod-stripe-key": true}
 
-			err := run("env", "push", "-e", "feat-x", "--yes", "STRIPE_KEY")
+			err := run("secrets", "push", "-e", "feat-x", "--yes", "STRIPE_KEY")
 
 			Expect(err).To(MatchError("adding a version of nonprod-stripe-key in acme-dev: secret manager answered 500"))
 		})
@@ -273,7 +273,7 @@ var _ = Describe("ccloud env push", func() {
 		It("pushes a key of the wrong kind when you force it", func() {
 			writeEnv(repo, "STRIPE_KEY=sk_live_999\n")
 
-			Expect(run("env", "push", "-e", "feat-x", "--yes", "--force", "STRIPE_KEY")).To(Succeed())
+			Expect(run("secrets", "push", "-e", "feat-x", "--yes", "--force", "STRIPE_KEY")).To(Succeed())
 
 			Expect(secrets.values["acme-dev/nonprod-stripe-key"]).To(Equal("sk_live_999"))
 		})
@@ -283,7 +283,7 @@ var _ = Describe("ccloud env push", func() {
 			delete(secrets.values, "acme-dev/nonprod-secret-key")
 			secrets.empty = map[string]bool{"acme-dev/nonprod-secret-key": true}
 
-			Expect(run("env", "push", "-e", "feat-x", "--dry-run", "STRIPE_KEY", "SECRET_KEY")).To(Succeed())
+			Expect(run("secrets", "push", "-e", "feat-x", "--dry-run", "STRIPE_KEY", "SECRET_KEY")).To(Succeed())
 
 			Expect(out.String()).To(ContainSubstring("  \x1b[33mchanged\x1b[0m        sk_t… → sk_t…\n"))
 			Expect(out.String()).To(ContainSubstring("  \x1b[32mfirst version\x1b[0m  has …\n"))
@@ -308,7 +308,7 @@ var _ = Describe("ccloud env push", func() {
 				}
 			}
 
-			Expect(run("env", "push", "-e", "feat-x", "--yes", "STRIPE_KEY", "SECRET_KEY")).To(Succeed())
+			Expect(run("secrets", "push", "-e", "feat-x", "--yes", "STRIPE_KEY", "SECRET_KEY")).To(Succeed())
 
 			Expect(together.Load()).To(BeEquivalentTo(2))
 		})
