@@ -25,7 +25,7 @@ Live QA for ccloud: $ARGUMENTS
    what it should have) or blocked (with the command the user must run, such as a sign-in).
    A wrong result is a bug: write the failing spec that reproduces it before fixing it.
 
-Never run what changes something (`workflow rerun`, `workflow cancel`, `db reset`, `env pull`,
-`env push` without `--dry-run`, `clusters auth`, `db tunnel --background`) or what prints a
+Never run what changes something (`workflow rerun`, `workflow cancel`, `db reset`, `secrets pull`,
+`secrets push` without `--dry-run`, `clusters auth`, `db tunnel --background`) or what prints a
 secret (`db tunnel -s`,
 `go version -m` on a ccloud binary, reading `.env`).
