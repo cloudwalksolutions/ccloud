@@ -66,13 +66,13 @@ ccloud workflow cancel build-images-q9w1z
 ```
 
 `workflow list -o json` prints the runs as one JSON array, newest first, and `[]` when there are
-none. Each run has `app`, `id`, `flow`, `status`, `pr`, `branch`, `sha` and `createdAt`, with
+none. Each run has `app`, `region`, `id`, `flow`, `status`, `pr`, `branch`, `sha` and `createdAt`, with
 `startedAt` and `finishedAt` once it has started and finished. `status` is `pending`, `running`,
 `succeeded`, `failed` or `error`, and empty until the cluster picks the run up.
 
 Your app's CI runs, read through the cluster you signed in to with `clusters auth`. `list` shows
 each run's result, flow, pull request, branch and timing, newest first, and with `-A` every app's
-runs in one table, `--flow`, `--pr` and `--limit` applying to it whole; `view` shows a run's steps
+runs in one table that names each run's app and region, `--flow`, `--pr` and `--limit` applying to it whole; `view` shows a run's steps
 in the order they ran, how long each took, and why one failed. `watch` redraws that view until the
 run ends, and with `--exit-status` exits non-zero unless it succeeded. `logs` prints each step's
 log as `step<TAB>line`, from its pod while it exists and from the region's gateway once it is gone.

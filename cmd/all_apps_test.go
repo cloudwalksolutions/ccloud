@@ -156,7 +156,7 @@ var _ = Describe("ccloud -A", func() {
 			Expect(errs.String()).To(ContainSubstring("Skipped boats: you may not read boats's runs in north1 (ci-boats)\n"))
 		})
 
-		It("lists every app's runs in one table, newest first, naming each run's app", func() {
+		It("lists every app's runs in one table, newest first, naming each run's app and region", func() {
 			now := time.Now().Truncate(time.Second)
 			ci.workflows("ci-acme",
 				ciRun("release-m4k2p", now.Add(-3*time.Hour)).flow("release").finished("Succeeded", 4*time.Minute),
@@ -168,14 +168,14 @@ var _ = Describe("ccloud -A", func() {
 			Expect(run("workflow", "list", "-A")).To(Succeed())
 
 			Expect(lines(out)).To(HaveExactElements(
-				MatchRegexp(`^STATUS\s+APP\s+FLOW\s+PR\s+BRANCH\s+SHA\s+ID\s+ELAPSED\s+AGE$`),
-				MatchRegexp(`^\*\s+acme\s+build-images\s+#105\s+feat/search\s+3f9a2c4\s+build-images-q9w1z\s+5m\ds\s+5m ago$`),
-				MatchRegexp(`^X\s+boats\s+api-tests\s+#12\s+fix/login\s+91ab3d0\s+api-tests-k2m8p\s+2m3s\s+20m ago$`),
-				MatchRegexp(`^✓\s+acme\s+release\s+release-m4k2p\s+4m0s\s+3h ago$`),
+				MatchRegexp(`^STATUS\s+APP\s+REGION\s+FLOW\s+PR\s+BRANCH\s+SHA\s+ID\s+ELAPSED\s+AGE$`),
+				MatchRegexp(`^\*\s+acme\s+north1\s+build-images\s+#105\s+feat/search\s+3f9a2c4\s+build-images-q9w1z\s+5m\ds\s+5m ago$`),
+				MatchRegexp(`^X\s+boats\s+north1\s+api-tests\s+#12\s+fix/login\s+91ab3d0\s+api-tests-k2m8p\s+2m3s\s+20m ago$`),
+				MatchRegexp(`^✓\s+acme\s+north1\s+release\s+release-m4k2p\s+4m0s\s+3h ago$`),
 			))
 		})
 
-		It("prints every app's runs as one JSON array, newest first, naming each run's app", func() {
+		It("prints every app's runs as one JSON array, newest first, naming each run's app and region", func() {
 			latest := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 			ci.workflows("ci-acme",
 				ciRun("release-m4k2p", latest.Add(-3*time.Hour)).flow("release").finished("Succeeded", 4*time.Minute),
@@ -187,9 +187,9 @@ var _ = Describe("ccloud -A", func() {
 			Expect(run("workflow", "list", "-A", "-o", "json", "-L", "2")).To(Succeed())
 
 			Expect(out.String()).To(MatchJSON(`[
-				{"app": "acme", "id": "build-images-q9w1z", "flow": "build-images", "status": "running", "pr": "105", "branch": "feat/search", "sha": "3f9a2c4e1d",
+				{"app": "acme", "region": "north1", "id": "build-images-q9w1z", "flow": "build-images", "status": "running", "pr": "105", "branch": "feat/search", "sha": "3f9a2c4e1d",
 				 "createdAt": "2026-01-02T03:04:05Z", "startedAt": "2026-01-02T03:04:05Z"},
-				{"app": "boats", "id": "api-tests-k2m8p", "flow": "api-tests", "status": "failed", "pr": "12", "branch": "fix/login", "sha": "91ab3d0aa",
+				{"app": "boats", "region": "north1", "id": "api-tests-k2m8p", "flow": "api-tests", "status": "failed", "pr": "12", "branch": "fix/login", "sha": "91ab3d0aa",
 				 "createdAt": "2026-01-02T02:44:05Z", "startedAt": "2026-01-02T02:44:05Z", "finishedAt": "2026-01-02T02:46:05Z"}
 			]`))
 		})

@@ -28,13 +28,14 @@ func workflowList(c *cobra.Command, region cloud.Region, app string, ci workflow
 	}
 	runs := make([]appRun, len(found))
 	for i, run := range found {
-		runs[i] = appRun{app: app, run: run}
+		runs[i] = appRun{app: app, region: region.Name, run: run}
 	}
 	return printRuns(c, runs, fmt.Sprintf("No runs for %s in %s.", app, region.Name), false)
 }
 
 type listedRun struct {
 	App        string    `json:"app"`
+	Region     string    `json:"region"`
 	ID         string    `json:"id"`
 	Flow       string    `json:"flow"`
 	Status     string    `json:"status"`
@@ -46,9 +47,11 @@ type listedRun struct {
 	FinishedAt time.Time `json:"finishedAt,omitzero"`
 }
 
-func listRun(app string, run workflows.Run) listedRun {
+func listRun(r appRun) listedRun {
+	run := r.run
 	return listedRun{
-		App:        app,
+		App:        r.app,
+		Region:     r.region,
 		ID:         run.Name(),
 		Flow:       run.Flow(),
 		Status:     strings.ToLower(run.Status.Phase),
@@ -62,8 +65,9 @@ func listRun(app string, run workflows.Run) listedRun {
 }
 
 type appRun struct {
-	app string
-	run workflows.Run
+	app    string
+	region string
+	run    workflows.Run
 }
 
 func workflowListAll(c *cobra.Command, home cloud.Cloud, apps []gateway.App) error {
@@ -74,8 +78,9 @@ func workflowListAll(c *cobra.Command, home cloud.Cloud, apps []gateway.App) err
 	})
 	var runs []appRun
 	for _, l := range listed {
+		region, _ := ciRegion(home, l.app)
 		for _, run := range l.found {
-			runs = append(runs, appRun{app: l.app.Name, run: run})
+			runs = append(runs, appRun{app: l.app.Name, region: region.Name, run: run})
 		}
 	}
 	slices.SortStableFunc(runs, func(a, b appRun) int {
@@ -97,7 +102,7 @@ func printRuns(c *cobra.Command, runs []appRun, none string, namingApps bool) er
 	if format, _ := c.Flags().GetString("output"); format == "json" {
 		listed := make([]listedRun, len(newest))
 		for i, r := range newest {
-			listed[i] = listRun(r.app, r.run)
+			listed[i] = listRun(r)
 		}
 		return json.NewEncoder(c.OutOrStdout()).Encode(listed)
 	}
@@ -109,13 +114,13 @@ func printRuns(c *cobra.Command, runs []appRun, none string, namingApps bool) er
 	color := paletteFor(c.OutOrStdout())
 	columns := []string{"STATUS"}
 	if namingApps {
-		columns = append(columns, "APP")
+		columns = append(columns, "APP", "REGION")
 	}
 	table := newTable(c.OutOrStdout(), append(columns, runColumns...)...)
 	for _, r := range newest {
 		cells := []string{color.status(r.run.Status.Phase)}
 		if namingApps {
-			cells = append(cells, r.app)
+			cells = append(cells, r.app, r.region)
 		}
 		table.row(append(cells, runCells(r.run, now)...)...)
 	}
