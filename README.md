@@ -226,6 +226,22 @@ changes nothing and shows the start of each value, unless you pass `--force`. `-
 another env file, from the repo's root. Your own settings, such as the database and Redis, are never
 touched. It names each key it added or changed, never a value.
 
+```sh
+ccloud env push -e feat-new-checkout --dry-run STRIPE_KEY
+ccloud env push -e stage STRIPE_KEY STRIPE_PUBLIC_KEY
+```
+
+The careful opposite: it adds a new version of an environment's secrets from your env file, only
+for the keys you name, and only to the secrets the environment already declares. It never creates
+a secret. It first reads each secret's latest version and shows what each would become: its first
+version, changed, or unchanged, with only the start of each value, then asks you to type the
+environment's name. `--dry-run` stops after showing; `--yes` pushes without asking. A value that is
+already the latest version adds nothing, so re-running piles nothing up. A live key going anywhere
+but prod, or a test key going to prod, is refused unless you pass `--force`, and a secret the
+platform publishes itself is always refused. Prod is preceded by a caution, and whether you may
+push to it at all is the project's to decide. Afterwards it says when the environment reads the
+new value.
+
 ## Skills for your coding agent
 
 ```sh

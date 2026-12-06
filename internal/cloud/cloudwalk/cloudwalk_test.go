@@ -61,12 +61,15 @@ var _ = Describe("the cloudwalk cloud", func() {
 		}))
 	})
 
-	It("copies the secrets each app's API container gets into the env file its repo's API reads, from Google's Secret Manager", func() {
+	It("copies the secrets each app's API container gets into the env file its repo's API reads, from Google's Secret Manager, and leaves the Logto credentials the platform publishes alone", func() {
 		Expect(cloudwalk.Cloud().Env).To(Equal(cloud.Env{
 			Deployment:    "api-dep",
 			Container:     "api",
 			File:          "src/api/.env",
 			SecretManager: "https://secretmanager.googleapis.com",
+			Published:     []string{"^(nonprod|prod)-logto-"},
 		}))
+		Expect(cloudwalk.Cloud().Env.Publishes("nonprod-logto-app-secret")).To(BeTrue())
+		Expect(cloudwalk.Cloud().Env.Publishes("prod-stripe-secret-key")).To(BeFalse())
 	})
 })

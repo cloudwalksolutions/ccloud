@@ -32,13 +32,6 @@ var _ = Describe("ccloud env pull", func() {
 		return cmd.Run(args, out, errs, home, "dev")
 	}
 
-	in := func(dir string) {
-		was, err := os.Getwd()
-		Expect(err).NotTo(HaveOccurred())
-		Expect(os.Chdir(dir)).To(Succeed())
-		DeferCleanup(os.Chdir, was)
-	}
-
 	BeforeEach(func() {
 		out, errs = &bytes.Buffer{}, &bytes.Buffer{}
 		GinkgoT().Setenv("KUBECONFIG", filepath.Join(GinkgoT().TempDir(), "config"))
@@ -93,10 +86,7 @@ var _ = Describe("ccloud env pull", func() {
 			cluster *fakeCluster
 		)
 
-		writeEnvFile := func(contents string) {
-			Expect(os.MkdirAll(filepath.Join(repo, "src", "api"), 0o755)).To(Succeed())
-			Expect(os.WriteFile(filepath.Join(repo, "src", "api", ".env"), []byte(contents), 0o600)).To(Succeed())
-		}
+		writeEnvFile := func(contents string) { writeEnv(repo, contents) }
 
 		envFile := func() string {
 			written, err := os.ReadFile(filepath.Join(repo, "src", "api", ".env"))
@@ -119,35 +109,7 @@ var _ = Describe("ccloud env pull", func() {
 
 			cluster = newFakeCluster()
 			cluster.signIn("north1")
-			cluster.object("/apis/apps/v1/namespaces/feat-x-acme/deployments/web", map[string]any{
-				"apiVersion": "apps/v1", "kind": "Deployment", "metadata": map[string]any{"name": "web"},
-				"spec": map[string]any{"template": map[string]any{"spec": map[string]any{"containers": []any{
-					map[string]any{"name": "sidecar", "env": []any{secretEnv("SIDECAR_KEY", "app-secrets", "stripe-key")}},
-					map[string]any{"name": "server", "env": []any{
-						map[string]any{"name": "LIFECYCLE", "value": "feat-x"},
-						secretEnv("STRIPE_KEY", "app-secrets", "stripe-key"),
-						secretEnv("DB_PASSWORD", "crunchydb-pguser-crunchydb", "password"),
-						secretEnv("SECRET_KEY", "app-secrets", "secret-key"),
-					}},
-				}}}},
-			})
-			cluster.object("/apis/external-secrets.io/v1/namespaces/feat-x-acme/externalsecrets", map[string]any{
-				"apiVersion": "external-secrets.io/v1", "kind": "ExternalSecretList", "items": []any{map[string]any{
-					"metadata": map[string]any{"name": "app-secrets"},
-					"spec": map[string]any{
-						"secretStoreRef": map[string]any{"kind": "SecretStore", "name": "secret-store"},
-						"target":         map[string]any{"name": "app-secrets"},
-						"data": []any{
-							map[string]any{"secretKey": "stripe-key", "remoteRef": map[string]any{"key": "nonprod-stripe-key"}},
-							map[string]any{"secretKey": "secret-key", "remoteRef": map[string]any{"key": "nonprod-secret-key"}},
-						},
-					},
-				}},
-			})
-			cluster.object("/apis/external-secrets.io/v1/namespaces/feat-x-acme/secretstores/secret-store", map[string]any{
-				"apiVersion": "external-secrets.io/v1", "kind": "SecretStore", "metadata": map[string]any{"name": "secret-store"},
-				"spec": map[string]any{"provider": map[string]any{"gcpsm": map[string]any{"projectID": "acme-dev"}}},
-			})
+			cluster.secretsOf("feat-x-acme", "acme-dev", "nonprod-")
 		})
 
 		It("signs you in to Google on stderr when it has no credentials for you, then pulls", func() {
@@ -196,7 +158,7 @@ esac`)
 			var asked sync.WaitGroup
 			var together atomic.Int32
 			asked.Add(2)
-			secrets.asking = func() {
+			secrets.asking = func(*http.Request) {
 				asked.Done()
 				both := make(chan struct{})
 				go func() { asked.Wait(); close(both) }()
@@ -339,33 +301,112 @@ esac`)
 	})
 })
 
+func (f *fakeCluster) secretsOf(namespace, project, prefix string) {
+	f.object("/apis/apps/v1/namespaces/"+namespace+"/deployments/web", map[string]any{
+		"apiVersion": "apps/v1", "kind": "Deployment", "metadata": map[string]any{"name": "web"},
+		"spec": map[string]any{"template": map[string]any{"spec": map[string]any{"containers": []any{
+			map[string]any{"name": "sidecar", "env": []any{secretEnv("SIDECAR_KEY", "app-secrets", "stripe-key")}},
+			map[string]any{"name": "server", "env": []any{
+				map[string]any{"name": "LIFECYCLE", "value": "feat-x"},
+				secretEnv("STRIPE_KEY", "app-secrets", "stripe-key"),
+				secretEnv("DB_PASSWORD", "crunchydb-pguser-crunchydb", "password"),
+				secretEnv("SECRET_KEY", "app-secrets", "secret-key"),
+			}},
+		}}}},
+	})
+	f.object("/apis/external-secrets.io/v1/namespaces/"+namespace+"/externalsecrets", map[string]any{
+		"apiVersion": "external-secrets.io/v1", "kind": "ExternalSecretList", "items": []any{map[string]any{
+			"metadata": map[string]any{"name": "app-secrets"},
+			"spec": map[string]any{
+				"secretStoreRef": map[string]any{"kind": "SecretStore", "name": "secret-store"},
+				"target":         map[string]any{"name": "app-secrets"},
+				"data": []any{
+					map[string]any{"secretKey": "stripe-key", "remoteRef": map[string]any{"key": prefix + "stripe-key"}},
+					map[string]any{"secretKey": "secret-key", "remoteRef": map[string]any{"key": prefix + "secret-key"}},
+				},
+			},
+		}},
+	})
+	f.object("/apis/external-secrets.io/v1/namespaces/"+namespace+"/secretstores/secret-store", map[string]any{
+		"apiVersion": "external-secrets.io/v1", "kind": "SecretStore", "metadata": map[string]any{"name": "secret-store"},
+		"spec": map[string]any{"provider": map[string]any{"gcpsm": map[string]any{"projectID": project}}},
+	})
+}
+
 func secretEnv(name, secret, key string) map[string]any {
 	return map[string]any{"name": name, "valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": secret, "key": key}}}
 }
 
 type fakeSecretManager struct {
-	values  map[string]string
-	refused map[string]bool
-	asking  func()
+	mu       sync.Mutex
+	values   map[string]string
+	empty    map[string]bool
+	refused  map[string]bool
+	readOnly map[string]bool
+	failing  map[string]bool
+	asking   func(*http.Request)
+	requests []string
+	added    []string
 }
 
 func (m *fakeSecretManager) serve(w http.ResponseWriter, r *http.Request) {
+	m.mu.Lock()
+	m.requests = append(m.requests, r.Method+" "+r.URL.Path)
+	m.mu.Unlock()
 	if m.asking != nil {
-		m.asking()
+		m.asking(r)
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/v1/projects/"), "/")
-	name := parts[0] + "/" + parts[2]
+	name, adding := strings.CutSuffix(parts[0]+"/"+parts[2], ":addVersion")
+	m.mu.Lock()
 	value, ok := m.values[name]
+	m.mu.Unlock()
 	switch {
 	case r.Header.Get("Authorization") != "Bearer adc-token":
 		http.Error(w, `{"error":{"code":401,"status":"UNAUTHENTICATED"}}`, http.StatusUnauthorized)
-	case m.refused[name]:
+	case m.refused[name] || adding && m.readOnly[name]:
 		http.Error(w, `{"error":{"code":403,"status":"PERMISSION_DENIED"}}`, http.StatusForbidden)
+	case adding && m.failing[name]:
+		http.Error(w, `{"error":{"code":500,"status":"INTERNAL"}}`, http.StatusInternalServerError)
+	case !ok && !m.empty[name]:
+		http.Error(w, `{"error":{"code":404,"status":"NOT_FOUND"}}`, http.StatusNotFound)
+	case adding:
+		m.add(name, r)
+		_ = json.NewEncoder(w).Encode(map[string]any{"name": r.URL.Path + "/versions/2"})
+	case len(parts) == 3:
+		_ = json.NewEncoder(w).Encode(map[string]any{"name": r.URL.Path})
 	case !ok:
 		http.Error(w, `{"error":{"code":404,"status":"NOT_FOUND"}}`, http.StatusNotFound)
 	default:
 		_ = json.NewEncoder(w).Encode(map[string]any{"payload": map[string]any{"data": base64.StdEncoding.EncodeToString([]byte(value))}})
 	}
+}
+
+func (m *fakeSecretManager) add(name string, r *http.Request) {
+	var version struct {
+		Payload struct {
+			Data []byte `json:"data"`
+		} `json:"payload"`
+	}
+	Expect(json.NewDecoder(r.Body).Decode(&version)).To(Succeed())
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.values[name] = string(version.Payload.Data)
+	m.added = append(m.added, name)
+}
+
+func in(dir string) {
+	GinkgoHelper()
+	was, err := os.Getwd()
+	Expect(err).NotTo(HaveOccurred())
+	Expect(os.Chdir(dir)).To(Succeed())
+	DeferCleanup(os.Chdir, was)
+}
+
+func writeEnv(repo, contents string) {
+	GinkgoHelper()
+	Expect(os.MkdirAll(filepath.Join(repo, "src", "api"), 0o755)).To(Succeed())
+	Expect(os.WriteFile(filepath.Join(repo, "src", "api", ".env"), []byte(contents), 0o600)).To(Succeed())
 }
 
 func acmeRepo() string {

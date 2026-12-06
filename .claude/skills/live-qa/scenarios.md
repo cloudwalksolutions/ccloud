@@ -77,6 +77,19 @@ restore loses nothing).
   history.
 - Without `--dangerously-restore` and no terminal, it refuses and changes nothing.
 
+## Set a secret the environment needs
+In `<app>`'s repo, with its local env file holding a key its feature environment declares:
+`$CC env push -e <env> --dry-run <KEY>`, then the same with a key the file lacks, with a key the
+environment does not declare, and with `-e prod` as a developer. Only `--dry-run`: nothing is
+pushed.
+- The plan names the project, each key's secret, and `changed`, `first version` or `unchanged`,
+  with at most the first four characters of a value, and ends with "Nothing was pushed".
+- The missing and undeclared keys are refused before Secret Manager is asked, each naming the
+  key and what to do.
+- Prod prints its caution on stderr first, then a developer is refused by Google as "you may not
+  read", and stdout stays empty.
+- Each refusal exits non-zero and prints nothing on stdout.
+
 ## Can my agent use ccloud?
 `$CC skills install`, then a new Claude Code session and a new pi session in `<app>`'s repo.
 - Install prints each `~/.claude/skills/ccloud-*` and `~/.agents/skills/ccloud-*` path, and
