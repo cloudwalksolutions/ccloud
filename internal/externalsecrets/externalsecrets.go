@@ -15,7 +15,7 @@ import (
 )
 
 type Secret struct {
-	Env, Project, Name string
+	Env, Project, Name, Refresh string
 }
 
 type Namespace struct {
@@ -28,7 +28,7 @@ func In(cfg *rest.Config, namespace string) (Namespace, error) {
 	return Namespace{apps: apps, namespace: namespace}, err
 }
 
-type remote struct{ store, name string }
+type remote struct{ store, name, refresh string }
 
 func (n Namespace) Secrets(ctx context.Context, deployment, container string) ([]Secret, error) {
 	env, err := n.env(ctx, deployment, container)
@@ -49,7 +49,7 @@ func (n Namespace) Secrets(ctx context.Context, deployment, container string) ([
 				return nil, fmt.Errorf("reading secret store %s: %w", from.store, err)
 			}
 		}
-		secrets = append(secrets, Secret{Env: variable.Name, Project: projects[from.store], Name: from.name})
+		secrets = append(secrets, Secret{Env: variable.Name, Project: projects[from.store], Name: from.name, Refresh: from.refresh})
 	}
 	return secrets, err
 }
@@ -82,7 +82,8 @@ func (n Namespace) remotes(ctx context.Context) (map[string]remote, error) {
 				Name string `json:"name"`
 			} `json:"metadata"`
 			Spec struct {
-				SecretStoreRef struct {
+				RefreshInterval string `json:"refreshInterval"`
+				SecretStoreRef  struct {
 					Name string `json:"name"`
 				} `json:"secretStoreRef"`
 				Target struct {
@@ -102,7 +103,7 @@ func (n Namespace) remotes(ctx context.Context) (map[string]remote, error) {
 	for _, item := range list.Items {
 		target := cmp.Or(item.Spec.Target.Name, item.Metadata.Name)
 		for _, data := range item.Spec.Data {
-			remotes[target+"/"+data.SecretKey] = remote{store: item.Spec.SecretStoreRef.Name, name: data.RemoteRef.Key}
+			remotes[target+"/"+data.SecretKey] = remote{store: item.Spec.SecretStoreRef.Name, name: data.RemoteRef.Key, refresh: item.Spec.RefreshInterval}
 		}
 	}
 	return remotes, err

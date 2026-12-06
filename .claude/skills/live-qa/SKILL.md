@@ -26,5 +26,6 @@ Live QA for ccloud: $ARGUMENTS
    A wrong result is a bug: write the failing spec that reproduces it before fixing it.
 
 Never run what changes something (`workflow rerun`, `workflow cancel`, `db reset`, `env pull`,
-`clusters auth`, `db tunnel --background`) or what prints a secret (`db tunnel -s`,
+`env push` without `--dry-run`, `clusters auth`, `db tunnel --background`) or what prints a
+secret (`db tunnel -s`,
 `go version -m` on a ccloud binary, reading `.env`).

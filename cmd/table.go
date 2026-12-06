@@ -40,6 +40,11 @@ func (t *table) row(cells ...string) {
 }
 
 func (t *table) print() error {
+	_, err := fmt.Fprint(t.out, t.String())
+	return err
+}
+
+func (t *table) String() string {
 	var widths []int
 	for _, row := range t.rows {
 		for i, cell := range row {
@@ -65,8 +70,7 @@ func (t *table) print() error {
 		}
 		lines.WriteString(strings.TrimRight(line.String(), " ") + "\n")
 	}
-	_, err := fmt.Fprint(t.out, lines.String())
-	return err
+	return lines.String()
 }
 
 func visibleWidth(cell string) int {

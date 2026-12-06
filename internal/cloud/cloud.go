@@ -2,6 +2,8 @@ package cloud
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -44,6 +46,14 @@ type Env struct {
 	Container     string
 	File          string
 	SecretManager string
+	Published     []string
+}
+
+func (e Env) Publishes(secret string) bool {
+	return slices.ContainsFunc(e.Published, func(pattern string) bool {
+		matched, _ := regexp.MatchString(pattern, secret)
+		return matched
+	})
 }
 
 func (c Cloud) AppDir() string {

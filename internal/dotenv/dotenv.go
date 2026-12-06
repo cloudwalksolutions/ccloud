@@ -19,12 +19,20 @@ type Difference struct {
 	Name, Was, Is string
 }
 
-func Merge(existing string, vars []Var, force bool) (string, Changes) {
-	var changes Changes
-	if existing != "" && !strings.HasSuffix(existing, "\n") {
-		existing += "\n"
+func Values(contents string) map[string]string {
+	lines, defined := parse(contents)
+	values := map[string]string{}
+	for name, at := range defined {
+		values[name] = valueOf(lines[at])
 	}
-	lines := strings.SplitAfter(existing, "\n")
+	return values
+}
+
+func parse(contents string) ([]string, map[string]int) {
+	if contents != "" && !strings.HasSuffix(contents, "\n") {
+		contents += "\n"
+	}
+	lines := strings.SplitAfter(contents, "\n")
 	defined := map[string]int{}
 	for i, line := range lines {
 		name, _, ok := strings.Cut(strings.TrimSpace(line), "=")
@@ -32,6 +40,17 @@ func Merge(existing string, vars []Var, force bool) (string, Changes) {
 			defined[strings.TrimSpace(name)] = i
 		}
 	}
+	return lines, defined
+}
+
+func valueOf(line string) string {
+	_, value, _ := strings.Cut(line, "=")
+	return unquote(strings.TrimSpace(value))
+}
+
+func Merge(existing string, vars []Var, force bool) (string, Changes) {
+	var changes Changes
+	lines, defined := parse(existing)
 	for _, v := range vars {
 		line := v.Name + "=" + quote(v.Value) + "\n"
 		at, ok := defined[v.Name]
@@ -40,8 +59,7 @@ func Merge(existing string, vars []Var, force bool) (string, Changes) {
 			changes.Added = append(changes.Added, v.Name)
 			continue
 		}
-		_, was, _ := strings.Cut(lines[at], "=")
-		was = unquote(strings.TrimSpace(was))
+		was := valueOf(lines[at])
 		switch {
 		case was == v.Value:
 			changes.Unchanged++

@@ -39,16 +39,21 @@ func envCmd(home cloud.Cloud) *cobra.Command {
 	pull.Flags().StringP("region", "r", "", "the region running it; found for you when left out")
 	pull.Flags().BoolP("force", "f", false, "replace values in your env file that differ from the environment's")
 	pull.Flags().String("file", home.Env.File, "the env file to write, from the repo's root")
-	env.AddCommand(pull)
+	env.AddCommand(pull, envPushCmd(home))
 	return env
 }
 
-func envPull(c *cobra.Command, home cloud.Cloud) error {
+func appRepo(c *cobra.Command, home cloud.Cloud) (string, string, error) {
 	wd, _ := os.Getwd()
 	root, app, err := repo.App(wd, home.AppDir())
 	if err == nil && app == "" {
-		err = errors.New("run ccloud env pull inside the app's repo")
+		err = fmt.Errorf("run %s inside the app's repo", c.CommandPath())
 	}
+	return root, app, err
+}
+
+func envPull(c *cobra.Command, home cloud.Cloud) error {
+	root, app, err := appRepo(c, home)
 	if err != nil {
 		return err
 	}
@@ -124,18 +129,27 @@ func report(color palette, changes dotenv.Changes, file, source string) string {
 var errGoogleRefused = errors.New("your Google sign-in was refused")
 
 func fetch(c *cobra.Command, home cloud.Cloud, app string, secrets []externalsecrets.Secret) ([]dotenv.Var, error) {
-	token, err := googleToken(c)
-	if err != nil {
-		token, err = signInToGoogle(c, app)
-	}
+	manager, err := secretManager(c, home, app, "pulled")
 	if err != nil {
 		return nil, err
 	}
-	vars, err := read(c, home, app, token, secrets)
+	vars, err := read(c, manager, app, secrets)
+	return vars, googleRefusal(err, app, "pulled")
+}
+
+func googleRefusal(err error, app, nothingWas string) error {
 	if errors.Is(err, errGoogleRefused) {
-		return nil, fmt.Errorf("your Google sign-in was refused for %s's secrets, so nothing was pulled", app)
+		return fmt.Errorf("your Google sign-in was refused for %s's secrets, so nothing was %s", app, nothingWas)
 	}
-	return vars, err
+	return err
+}
+
+func secretManager(c *cobra.Command, home cloud.Cloud, app, nothingWas string) (secretmanager.Client, error) {
+	token, err := googleToken(c)
+	if err != nil {
+		token, err = signInToGoogle(c, app, nothingWas)
+	}
+	return secretmanager.Client{URL: home.Env.SecretManager, Token: token}, err
 }
 
 func googleToken(c *cobra.Command) (string, error) {
@@ -143,7 +157,7 @@ func googleToken(c *cobra.Command) (string, error) {
 	return strings.TrimSpace(string(token)), err
 }
 
-func signInToGoogle(c *cobra.Command, app string) (string, error) {
+func signInToGoogle(c *cobra.Command, app, nothingWas string) (string, error) {
 	done := step(c, fmt.Sprintf("Signing you in to Google to read %s's secrets", app))
 	login := exec.CommandContext(c.Context(), "gcloud", "auth", "application-default", "login")
 	login.Stdin, login.Stdout, login.Stderr = c.InOrStdin(), c.ErrOrStderr(), c.ErrOrStderr()
@@ -154,15 +168,14 @@ func signInToGoogle(c *cobra.Command, app string) (string, error) {
 	}
 	done(err, "Signed in to Google")
 	if err != nil {
-		return "", errors.New("signing in to Google failed, so nothing was pulled")
+		return "", fmt.Errorf("signing in to Google failed, so nothing was %s", nothingWas)
 	}
 	return token, nil
 }
 
-func read(c *cobra.Command, home cloud.Cloud, named, token string, secrets []externalsecrets.Secret) (vars []dotenv.Var, err error) {
+func read(c *cobra.Command, manager secretmanager.Client, named string, secrets []externalsecrets.Secret) (vars []dotenv.Var, err error) {
 	done := step(c, fmt.Sprintf("Reading %d of %s's secrets from Google Secret Manager", len(secrets), named))
 	defer func() { done(err, fmt.Sprintf("Read %d of %s's secrets", len(secrets), named)) }()
-	manager := secretmanager.Client{URL: home.Env.SecretManager, Token: token}
 	vars = make([]dotenv.Var, len(secrets))
 	failures := make([]error, len(secrets))
 	var reading sync.WaitGroup
@@ -171,24 +184,34 @@ func read(c *cobra.Command, home cloud.Cloud, named, token string, secrets []ext
 		reading.Go(func() { vars[i].Value, failures[i] = manager.Access(c.Context(), secret.Project, secret.Name) })
 	}
 	reading.Wait()
+	if err = refused(named, "read", secrets, failures); err != nil {
+		if !errors.Is(err, errGoogleRefused) {
+			err = fmt.Errorf("%w; ask to be added to %s's developers", err, named)
+		}
+		return nil, err
+	}
+	for i, secret := range secrets {
+		if failures[i] != nil {
+			return nil, fmt.Errorf("reading %s from %s: %w", secret.Name, secret.Project, failures[i])
+		}
+	}
+	return vars, nil
+}
+
+func refused(named, verb string, secrets []externalsecrets.Secret, failures []error) error {
 	var denied []string
 	for i, secret := range secrets {
-		err = failures[i]
-		if errors.Is(err, secretmanager.StatusError{Code: http.StatusUnauthorized}) {
-			return nil, errGoogleRefused
+		if errors.Is(failures[i], secretmanager.StatusError{Code: http.StatusUnauthorized}) {
+			return errGoogleRefused
 		}
-		if errors.Is(err, secretmanager.StatusError{Code: http.StatusForbidden}) {
+		if errors.Is(failures[i], secretmanager.StatusError{Code: http.StatusForbidden}) {
 			denied = append(denied, secret.Name)
-			continue
-		}
-		if err != nil {
-			return nil, fmt.Errorf("reading %s from %s: %w", secret.Name, secret.Project, err)
 		}
 	}
 	if len(denied) > 0 {
-		return nil, fmt.Errorf("you may not read %s's %s in %s; ask to be added to %s's developers", named, app.And(denied), secrets[0].Project, named)
+		return fmt.Errorf("you may not %s %s's %s in %s", verb, named, app.And(denied), secrets[0].Project)
 	}
-	return vars, nil
+	return nil
 }
 
 func featureEnv(c *cobra.Command, home cloud.Cloud, named, env string) (string, cloud.Region, error) {

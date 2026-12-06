@@ -28,6 +28,13 @@ images built and there is still no environment, report it to whoever runs the pl
 - `ccloud db tunnel -e <feature-env> --background` opens a tunnel to its database and prints
   host, port, database, user and a shortened password. `--stop` closes it. Never ask for the
   password whole.
+- When the environment needs a secret the local env file already holds, such as a new
+  provider's key, `ccloud env push -e <feature-env> --dry-run <KEY>` shows, per key, whether the
+  environment's secret would get its first version, change or stay as it is, with only the
+  start of each value. It pushes only the keys named, only to secrets the environment already
+  declares, and refuses a key the environment does not declare, a secret the platform
+  publishes itself, and a live key going anywhere but prod. Pushing is the person's to type:
+  give them `ccloud env push -e <feature-env> <KEY>` and stop. Never pass `--yes` or `--force`.
 
 ## 3. Before risky data work
 A feature environment keeps no backups. Its database goes with the environment, and the only way
