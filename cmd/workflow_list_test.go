@@ -91,7 +91,7 @@ var _ = Describe("ccloud workflow list", func() {
 		Expect(errs.String()).To(Equal("Reading acme's runs in north1…\n"))
 	})
 
-	It("prints the newest runs as a JSON array, each with its app, flow, status, pull request, commit and times", func() {
+	It("prints the newest runs as a JSON array, each with its app, region, flow, status, pull request, commit and times", func() {
 		latest := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 		unseen := ciRun("deploy-k8m3n", latest).flow("deploy").queued()
 		delete(unseen["status"].(map[string]any), "phase")
@@ -106,11 +106,11 @@ var _ = Describe("ccloud workflow list", func() {
 		Expect(run("workflow", "list", "-a", "acme", "-r", "north1", "-o", "json", "-L", "3")).To(Succeed())
 
 		Expect(out.String()).To(MatchJSON(`[
-			{"app": "acme", "id": "deploy-k8m3n", "flow": "deploy", "status": "", "pr": "", "branch": "", "sha": "",
+			{"app": "acme", "region": "north1", "id": "deploy-k8m3n", "flow": "deploy", "status": "", "pr": "", "branch": "", "sha": "",
 			 "createdAt": "2026-01-02T03:04:05Z"},
-			{"app": "acme", "id": "build-images-q9w1z", "flow": "build-images", "status": "running", "pr": "105", "branch": "feat/a", "sha": "3f9a2c4e1d",
+			{"app": "acme", "region": "north1", "id": "build-images-q9w1z", "flow": "build-images", "status": "running", "pr": "105", "branch": "feat/a", "sha": "3f9a2c4e1d",
 			 "createdAt": "2026-01-02T02:59:05Z", "startedAt": "2026-01-02T02:59:05Z"},
-			{"app": "acme", "id": "api-tests-x7k2p", "flow": "api-tests", "status": "failed", "pr": "105", "branch": "feat/a", "sha": "3f9a2c4e1d",
+			{"app": "acme", "region": "north1", "id": "api-tests-x7k2p", "flow": "api-tests", "status": "failed", "pr": "105", "branch": "feat/a", "sha": "3f9a2c4e1d",
 			 "createdAt": "2026-01-02T02:04:05Z", "startedAt": "2026-01-02T02:04:05Z", "finishedAt": "2026-01-02T02:06:08Z"}
 		]`))
 	})

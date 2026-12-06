@@ -17,7 +17,7 @@ allowed-tools:
   With no PR named, use the current branch's (`gh pr view --json number`). `workflow` commands
   always read the app's CI; they take no `-e`.
 - **Read runs in a script.** `ccloud workflow list -o json` prints one JSON array, newest first,
-  and `[]` when there are none. Each run has `app`, `id`, `flow`, `status`, `pr`, `branch`, `sha`,
+  and `[]` when there are none. Each run has `app`, `region`, `id`, `flow`, `status`, `pr`, `branch`, `sha`,
   `createdAt`, and `startedAt` and `finishedAt` once it has them. `status` is `pending`,
   `running`, `succeeded`, `failed` or `error`, and empty until the cluster picks the run up.
 - **Take every failed flow at the SHA.** Several flows often fail on the same commit, for example
