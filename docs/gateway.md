@@ -164,10 +164,11 @@ CI run per flow as its first try.
 
 ## `GET /v1/apps/{app}/state`
 
-How an app is doing at a glance, for an app the caller develops; 404 otherwise. `pulls` counts its
-open pull requests. `prod` is present only in the region running the app's prod: whether it is up
-now, and over 30 days its `uptime` and `serverErrors` as shares and its `requests` as a total. The
-answer is kept for a minute.
+How an app is doing at a glance, for an app the caller develops; 404 otherwise. Any region answers
+for every region, when the caller comes through the cloud's sign-in rather than a cluster token.
+`pulls` counts its open pull requests. `prod` says whether prod is up now, and over 30 days its
+`uptime` and `serverErrors` as shares and its `requests` as a total. Each region's part is kept for
+a minute.
 
 ```json
 {"pulls": {"open": 3}, "prod": {"up": true, "uptime": 0.9991, "requests": 12400, "serverErrors": 0.002}}
@@ -176,8 +177,8 @@ answer is kept for a minute.
 ## `GET /v1/apps/{app}/pulls`
 
 The app's open pull requests, each with the feature environment built from it and its checks, as in
-`/summary`, without the weeks of history. Served by the region running the app's `ci` environment;
-404 there for a caller who may not read it.
+`/summary`, without the weeks of history. Read from the region running the app's `ci` environment;
+any region answers for it, as `/state` does. 404 for a caller who may not read it.
 
 ```json
 {"pulls": [{"number": 105, "url": "https://github.com/acme-co/acme/pull/105", "title": "Search by lake", "author": "dev", "branch": "feat/search",
