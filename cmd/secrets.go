@@ -104,26 +104,26 @@ func secretsPull(c *cobra.Command, home cloud.Cloud) error {
 func outlastsBranches(env string) bool { return app.Environment{Name: env}.Lasting() }
 
 func findSecretsBrake(root, appDir string) string {
-	if only, err := strconv.ParseBool(os.Getenv("CCLOUD_FEATURE_SECRETS_ONLY")); err == nil {
+	if only, err := strconv.ParseBool(os.Getenv("CCLOUD_DEV_SECRETS_ONLY")); err == nil {
 		if only {
-			return "CCLOUD_FEATURE_SECRETS_ONLY"
+			return "CCLOUD_DEV_SECRETS_ONLY"
 		}
 		return ""
 	}
 	home, _ := os.UserHomeDir()
 	for _, config := range []struct{ path, shown string }{
-		{filepath.Join(root, appDir, "app.yaml"), "featureSecretsOnly in " + filepath.Join(appDir, "app.yaml")},
-		{filepath.Join(home, ".config", "ccloud", "config.yaml"), "featureSecretsOnly in ~/.config/ccloud/config.yaml"},
+		{filepath.Join(root, appDir, "app.yaml"), "devSecretsOnly in " + filepath.Join(appDir, "app.yaml")},
+		{filepath.Join(home, ".config", "ccloud", "config.yaml"), "devSecretsOnly in ~/.config/ccloud/config.yaml"},
 	} {
 		var set struct {
-			FeatureSecretsOnly *bool `json:"featureSecretsOnly"`
+			DevSecretsOnly *bool `json:"devSecretsOnly"`
 		}
 		contents, _ := os.ReadFile(config.path)
 		_ = yaml.Unmarshal(contents, &set)
-		if set.FeatureSecretsOnly == nil {
+		if set.DevSecretsOnly == nil {
 			continue
 		}
-		if *set.FeatureSecretsOnly {
+		if *set.DevSecretsOnly {
 			return config.shown
 		}
 		return ""

@@ -232,12 +232,12 @@ ccloud secrets pull -e prod --file prod.env
 
 `-e stage`, `-e prod` or `-e ci` copies that environment instead, for whoever its project lets read
 them, and only into a file you name with `--file`, so your local API's env file never gets them by
-accident. To keep a machine or an app to feature environments' secrets, set `featureSecretsOnly:
-true`. ccloud takes the first of these that sets it:
+accident. To keep a machine or an app to dev secrets, the ones feature environments get, set
+`devSecretsOnly: true`. ccloud takes the first of these that sets it:
 
-1. `CCLOUD_FEATURE_SECRETS_ONLY` in your shell, `true` or `false`;
-2. `featureSecretsOnly:` in the app's `app.yaml`, beside `app:`;
-3. `featureSecretsOnly:` in `~/.config/ccloud/config.yaml`, for every app on the machine.
+1. `CCLOUD_DEV_SECRETS_ONLY` in your shell, `true` or `false`;
+2. `devSecretsOnly:` in the app's `app.yaml`, beside `app:`;
+3. `devSecretsOnly:` in `~/.config/ccloud/config.yaml`, for every app on the machine.
 
 ```sh
 ccloud secrets push -e feat-new-checkout --dry-run STRIPE_KEY

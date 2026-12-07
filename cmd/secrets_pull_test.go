@@ -49,12 +49,12 @@ var _ = Describe("ccloud secrets pull", func() {
 		Expect(err).To(MatchError("run ccloud secrets pull inside the app's repo"))
 	})
 
-	Context("on a machine kept to feature environments' secrets by your own config", func() {
+	Context("on a machine kept to dev secrets by your own config", func() {
 		BeforeEach(func() {
 			yours := GinkgoT().TempDir()
 			GinkgoT().Setenv("HOME", yours)
 			Expect(os.MkdirAll(filepath.Join(yours, ".config", "ccloud"), 0o755)).To(Succeed())
-			Expect(os.WriteFile(filepath.Join(yours, ".config", "ccloud", "config.yaml"), []byte("featureSecretsOnly: true\n"), 0o600)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(yours, ".config", "ccloud", "config.yaml"), []byte("devSecretsOnly: true\n"), 0o600)).To(Succeed())
 		})
 
 		It("pulls neither stage nor prod, and says which setting stopped it", func() {
@@ -62,11 +62,11 @@ var _ = Describe("ccloud secrets pull", func() {
 
 			err := run("secrets", "pull", "-e", "stage", "-r", "north1", "--file", "stage.env")
 
-			Expect(err).To(MatchError("pulling stage's secrets is turned off by featureSecretsOnly in ~/.config/ccloud/config.yaml"))
+			Expect(err).To(MatchError("pulling stage's secrets is turned off by devSecretsOnly in ~/.config/ccloud/config.yaml"))
 		})
 
 		It("goes on to the region when your shell lifts it for one command", func() {
-			GinkgoT().Setenv("CCLOUD_FEATURE_SECRETS_ONLY", "false")
+			GinkgoT().Setenv("CCLOUD_DEV_SECRETS_ONLY", "false")
 			in(acmeRepo())
 
 			err := run("secrets", "pull", "-e", "stage", "-r", "north1", "--file", "stage.env")
@@ -76,7 +76,7 @@ var _ = Describe("ccloud secrets pull", func() {
 
 		It("goes on to the region when the app's own config allows what yours turns off", func() {
 			repo := acmeRepo()
-			Expect(os.WriteFile(filepath.Join(repo, ".ccloud", "app.yaml"), []byte("app: acme\nfeatureSecretsOnly: false\n"), 0o600)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(repo, ".ccloud", "app.yaml"), []byte("app: acme\ndevSecretsOnly: false\n"), 0o600)).To(Succeed())
 			in(repo)
 
 			err := run("secrets", "pull", "-e", "stage", "-r", "north1", "--file", "stage.env")
@@ -86,14 +86,14 @@ var _ = Describe("ccloud secrets pull", func() {
 	})
 
 	It("obeys the setting in your shell over the app's config", func() {
-		GinkgoT().Setenv("CCLOUD_FEATURE_SECRETS_ONLY", "true")
+		GinkgoT().Setenv("CCLOUD_DEV_SECRETS_ONLY", "true")
 		repo := acmeRepo()
-		Expect(os.WriteFile(filepath.Join(repo, ".ccloud", "app.yaml"), []byte("app: acme\nfeatureSecretsOnly: false\n"), 0o600)).To(Succeed())
+		Expect(os.WriteFile(filepath.Join(repo, ".ccloud", "app.yaml"), []byte("app: acme\ndevSecretsOnly: false\n"), 0o600)).To(Succeed())
 		in(repo)
 
 		err := run("secrets", "pull", "-e", "prod", "-r", "north1", "--file", "prod.env")
 
-		Expect(err).To(MatchError("pulling prod's secrets is turned off by CCLOUD_FEATURE_SECRETS_ONLY"))
+		Expect(err).To(MatchError("pulling prod's secrets is turned off by CCLOUD_DEV_SECRETS_ONLY"))
 	})
 
 	It("says so when no feature environment is running to copy", func() {
