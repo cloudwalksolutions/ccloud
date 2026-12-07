@@ -47,6 +47,7 @@ type Env struct {
 	File          string
 	SecretManager string
 	Published     []string
+	Dev           string
 }
 
 func (e Env) Publishes(secret string) bool {

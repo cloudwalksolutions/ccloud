@@ -146,6 +146,17 @@ var _ = Describe("ccloud secrets pull", func() {
 			cluster.secretsOf("feat-x-acme", "acme-dev", "nonprod-")
 		})
 
+		It("copies the dev project's secrets when you ask for dev, with no feature environment running, even on a machine kept to dev secrets", func() {
+			GinkgoT().Setenv("CCLOUD_DEV_SECRETS_ONLY", "true")
+			north.hosts = []string{"ci", "stage"}
+			cluster.secretsOf("stage-acme", "acme-dev", "nonprod-")
+
+			Expect(run("secrets", "pull", "-e", "dev")).To(Succeed())
+
+			Expect(envFile()).To(Equal("STRIPE_KEY=sk_test_123\nSECRET_KEY=\"has space #hash\"\n"))
+			Expect(out.String()).To(HavePrefix("src/api/.env, from acme's dev secrets, as its stage in north1 gets them:\n"))
+		})
+
 		It("copies prod into the file you name, cautioning that the file holds live credentials", func() {
 			secrets.values["acme-prod/prod-stripe-key"] = "sk_live_123"
 			secrets.values["acme-prod/prod-secret-key"] = "live"

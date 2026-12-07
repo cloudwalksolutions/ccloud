@@ -31,13 +31,13 @@ func secretsCmd(home cloud.Cloud) *cobra.Command {
 	pull := &cobra.Command{
 		Use:     "pull [--env <env>] [--file <file>] [--force]",
 		Short:   "Write the secrets an environment's API gets into your local env file, or for stage and prod a file you name",
-		Example: "  ccloud secrets pull\n  ccloud secrets pull -e feat-new-checkout --force\n  ccloud secrets pull -e prod --file prod.env",
+		Example: "  ccloud secrets pull\n  ccloud secrets pull -e feat-new-checkout --force\n  ccloud secrets pull -e dev\n  ccloud secrets pull -e prod --file prod.env",
 		Args:    cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			return secretsPull(c, home)
 		},
 	}
-	pull.Flags().StringP("env", "e", "", "the environment to copy; the app's only feature environment when left out")
+	pull.Flags().StringP("env", "e", "", "the environment to copy, or dev for the dev project's secrets; the app's only feature environment when left out")
 	pull.Flags().StringP("region", "r", "", "the region running it; found for you when left out")
 	pull.Flags().BoolP("force", "f", false, "replace values in your env file that differ from the environment's")
 	pull.Flags().String("file", home.Env.File, "the env file to write, from the repo's root; stage and prod need one named")
@@ -59,12 +59,16 @@ func secretsPull(c *cobra.Command, home cloud.Cloud) error {
 	if err != nil {
 		return err
 	}
-	env, _ := c.Flags().GetString("env")
-	if brake := findSecretsBrake(root, home.AppDir()); brake != "" && outlastsBranches(env) {
-		return fmt.Errorf("pulling %s's secrets is turned off by %s", env, brake)
+	asked, _ := c.Flags().GetString("env")
+	env := asked
+	if asked == "dev" && home.Env.Dev != "" {
+		env = home.Env.Dev
 	}
-	if outlastsBranches(env) && !c.Flags().Changed("file") {
-		return fmt.Errorf("%s's secrets go only into a file you name; pass --file", env)
+	if brake := findSecretsBrake(root, home.AppDir()); brake != "" && outlastsBranches(asked) {
+		return fmt.Errorf("pulling %s's secrets is turned off by %s", asked, brake)
+	}
+	if outlastsBranches(asked) && !c.Flags().Changed("file") {
+		return fmt.Errorf("%s's secrets go only into a file you name; pass --file", asked)
 	}
 	env, region, err := featureEnv(c, home, app, env)
 	if err != nil {
@@ -77,9 +81,13 @@ func secretsPull(c *cobra.Command, home cloud.Cloud) error {
 	if err != nil {
 		return err
 	}
-	vars, err := fetch(c, home, app, env, secrets)
+	vars, err := fetch(c, home, app, asked, secrets)
 	if err != nil {
 		return err
+	}
+	source := fmt.Sprintf("%s's %s in %s", app, env, region.Name)
+	if env != asked && asked != "" {
+		source = fmt.Sprintf("%s's dev secrets, as its %s in %s gets them", app, env, region.Name)
 	}
 	file, _ := c.Flags().GetString("file")
 	path := filepath.Join(root, file)
@@ -92,7 +100,7 @@ func secretsPull(c *cobra.Command, home cloud.Cloud) error {
 	err = errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(merged), 0o600))
 	if err == nil {
 		out := c.OutOrStdout()
-		_, err = fmt.Fprint(out, report(paletteFor(out), changes, file, fmt.Sprintf("%s's %s in %s", app, env, region.Name)))
+		_, err = fmt.Fprint(out, report(paletteFor(out), changes, file, source))
 	}
 	if err == nil && env == "prod" {
 		errs := c.ErrOrStderr()

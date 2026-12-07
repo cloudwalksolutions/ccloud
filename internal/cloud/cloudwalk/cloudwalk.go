@@ -52,6 +52,7 @@ func Cloud() cloud.Cloud {
 			File:          "src/api/.env",
 			SecretManager: "https://secretmanager.googleapis.com",
 			Published:     []string{"^(nonprod|prod)-logto-"},
+			Dev:           "stage",
 		},
 	}
 }

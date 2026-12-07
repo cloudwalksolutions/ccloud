@@ -227,6 +227,13 @@ another env file, from the repo's root. Your own settings, such as the database 
 touched. It names each key it added or changed, never a value.
 
 ```sh
+ccloud secrets pull -e dev
+```
+
+`-e dev` copies the dev project's secrets with no feature environment running, into your local env
+file as usual. It reads which secrets from the lasting environment the cloud says shares them.
+
+```sh
 ccloud secrets pull -e prod --file prod.env
 ```
 
