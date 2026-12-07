@@ -45,7 +45,7 @@ func (n Namespace) Secrets(ctx context.Context, deployment, container string) ([
 			continue
 		}
 		if _, known := projects[from.store]; !known {
-			if projects[from.store], err = n.project(ctx, from.store); err != nil {
+			if projects[from.store], err = n.Project(ctx, from.store); err != nil {
 				return nil, fmt.Errorf("reading secret store %s: %w", from.store, err)
 			}
 		}
@@ -109,7 +109,7 @@ func (n Namespace) remotes(ctx context.Context) (map[string]remote, error) {
 	return remotes, err
 }
 
-func (n Namespace) project(ctx context.Context, store string) (string, error) {
+func (n Namespace) Project(ctx context.Context, store string) (string, error) {
 	var found struct {
 		Spec struct {
 			Provider struct {

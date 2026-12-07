@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/http"
@@ -31,13 +32,13 @@ func secretsCmd(home cloud.Cloud) *cobra.Command {
 	pull := &cobra.Command{
 		Use:     "pull [--env <env>] [--file <file>] [--force]",
 		Short:   "Write the secrets an environment's API gets into your local env file, or for stage and prod a file you name",
-		Example: "  ccloud secrets pull\n  ccloud secrets pull -e feat-new-checkout --force\n  ccloud secrets pull -e prod --file prod.env",
+		Example: "  ccloud secrets pull\n  ccloud secrets pull -e feat-new-checkout --force\n  ccloud secrets pull -e dev\n  ccloud secrets pull -e prod --file prod.env",
 		Args:    cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			return secretsPull(c, home)
 		},
 	}
-	pull.Flags().StringP("env", "e", "", "the environment to copy; the app's only feature environment when left out")
+	pull.Flags().StringP("env", "e", "", "the environment to copy, or dev for the dev project's secrets; the app's only feature environment when left out")
 	pull.Flags().StringP("region", "r", "", "the region running it; found for you when left out")
 	pull.Flags().BoolP("force", "f", false, "replace values in your env file that differ from the environment's")
 	pull.Flags().String("file", home.Env.File, "the env file to write, from the repo's root; stage and prod need one named")
@@ -59,28 +60,26 @@ func secretsPull(c *cobra.Command, home cloud.Cloud) error {
 	if err != nil {
 		return err
 	}
-	env, _ := c.Flags().GetString("env")
-	if brake := findSecretsBrake(root, home.AppDir()); brake != "" && outlastsBranches(env) {
-		return fmt.Errorf("pulling %s's secrets is turned off by %s", env, brake)
+	asked, _ := c.Flags().GetString("env")
+	if brake := findSecretsBrake(root, home.AppDir()); brake != "" && outlastsBranches(asked) {
+		return fmt.Errorf("pulling %s's secrets is turned off by %s", asked, brake)
 	}
-	if outlastsBranches(env) && !c.Flags().Changed("file") {
-		return fmt.Errorf("%s's secrets go only into a file you name; pass --file", env)
+	if outlastsBranches(asked) && !c.Flags().Changed("file") {
+		return fmt.Errorf("%s's secrets go only into a file you name; pass --file", asked)
 	}
-	env, region, err := featureEnv(c, home, app, env)
+	find := declaredSecrets
+	if asked == "dev" && home.Env.DevSecrets.DeclaredIn != "" {
+		find = devSecrets
+	}
+	secrets, env, where, err := find(c, home, app, asked)
 	if err != nil {
 		return err
 	}
-	secrets, err := secretsOf(c, home, region, app, env)
-	if errors.Is(err, externalsecrets.ErrNoDeployment) {
-		return fmt.Errorf("%s's %s in %s runs no %s to copy", app, env, region.Name, home.Env.Deployment)
-	}
+	vars, err := fetch(c, home, app, asked, secrets)
 	if err != nil {
 		return err
 	}
-	vars, err := fetch(c, home, app, env, secrets)
-	if err != nil {
-		return err
-	}
+	source := fmt.Sprintf("%s's %s in %s", app, env, where)
 	file, _ := c.Flags().GetString("file")
 	path := filepath.Join(root, file)
 	existing, _ := os.ReadFile(path)
@@ -92,13 +91,61 @@ func secretsPull(c *cobra.Command, home cloud.Cloud) error {
 	err = errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(merged), 0o600))
 	if err == nil {
 		out := c.OutOrStdout()
-		_, err = fmt.Fprint(out, report(paletteFor(out), changes, file, fmt.Sprintf("%s's %s in %s", app, env, region.Name)))
+		_, err = fmt.Fprint(out, report(paletteFor(out), changes, file, source))
 	}
 	if err == nil && env == "prod" {
 		errs := c.ErrOrStderr()
 		fmt.Fprintln(errs, paletteFor(errs).red(fmt.Sprintf("CAUTION: these are %s's production secrets, and %s now holds live credentials.", app, file)))
 	}
 	return err
+}
+
+func declaredSecrets(c *cobra.Command, home cloud.Cloud, named, asked string) ([]externalsecrets.Secret, string, string, error) {
+	env, region, err := featureEnv(c, home, named, asked)
+	if err != nil {
+		return nil, "", "", err
+	}
+	secrets, err := secretsOf(c, home, region, named, env)
+	if errors.Is(err, externalsecrets.ErrNoDeployment) {
+		err = fmt.Errorf("%s's %s in %s runs no %s to copy", named, env, region.Name, home.Env.Deployment)
+	}
+	return secrets, env, region.Name, err
+}
+
+func devSecrets(c *cobra.Command, home cloud.Cloud, named, _ string) ([]externalsecrets.Secret, string, string, error) {
+	dev := home.Env.DevSecrets
+	environments, err := everyRegionsEnvironments(c, home, named)
+	var declaring, holding cloud.Region
+	if err == nil {
+		declaring, err = findHost(home, environments, dev.DeclaredIn)
+	}
+	var secrets []externalsecrets.Secret
+	if err == nil {
+		secrets, err = secretsOf(c, home, declaring, named, dev.DeclaredIn)
+	}
+	if err == nil {
+		holding, err = findHost(home, environments, dev.ProjectIn)
+	}
+	var namespace externalsecrets.Namespace
+	if err == nil {
+		namespace, err = connect(holding, func(cfg *rest.Config) (externalsecrets.Namespace, error) {
+			return externalsecrets.In(cfg, dev.ProjectIn+"-"+named)
+		})
+	}
+	var project string
+	if err == nil {
+		project, err = namespace.Project(c.Context(), dev.Store)
+	}
+	for i := range secrets {
+		secrets[i].Project = project
+	}
+	return secrets, "dev secrets", project, err
+}
+
+func findHost(home cloud.Cloud, environments app.Environments, env string) (cloud.Region, error) {
+	found, err := environments.Named(env)
+	region, unknown := home.Find(found.Region)
+	return region, cmp.Or(err, unknown)
 }
 
 func outlastsBranches(env string) bool { return app.Environment{Name: env}.Lasting() }

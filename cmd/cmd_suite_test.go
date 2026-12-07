@@ -58,7 +58,8 @@ func exampleCloud() cloud.Cloud {
 		Database: cloud.Database{Primary: "role=primary", Port: 5432, Secret: "db-owner", Reset: "db-reset", Backup: "db-backup", Container: "database",
 			Fetch: "db-fetch", Restore: "db-restore", Fetched: "--repo2-path=/restore/%s/%s/crunchydb/repo2",
 			Offsite: cloud.Offsite{Namespace: "s3", CronJob: "offsite"}},
-		Env: cloud.Env{Deployment: "web", Container: "server", File: "src/api/.env"},
+		Env: cloud.Env{Deployment: "web", Container: "server", File: "src/api/.env",
+			DevSecrets: cloud.DevSecrets{DeclaredIn: "stage", ProjectIn: "ci", Store: "gcp"}},
 	}
 }
 
