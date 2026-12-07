@@ -7,11 +7,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/spf13/cobra"
 	"k8s.io/client-go/rest"
+	"sigs.k8s.io/yaml"
 
 	"github.com/cloudwalksolutions/ccloud/internal/app"
 	"github.com/cloudwalksolutions/ccloud/internal/cloud"
@@ -27,18 +29,18 @@ func secretsCmd(home cloud.Cloud) *cobra.Command {
 		Short: "Your app's secrets: copy them into your local env file, and push changed ones back",
 	}
 	pull := &cobra.Command{
-		Use:     "pull [--env <feature env>] [--force]",
-		Short:   "Write the secrets a feature environment's API gets into your local env file",
-		Example: "  ccloud secrets pull\n  ccloud secrets pull -e feat-new-checkout --force",
+		Use:     "pull [--env <env>] [--file <file>] [--force]",
+		Short:   "Write the secrets an environment's API gets into your local env file, or for stage and prod a file you name",
+		Example: "  ccloud secrets pull\n  ccloud secrets pull -e feat-new-checkout --force\n  ccloud secrets pull -e prod --file prod.env",
 		Args:    cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			return secretsPull(c, home)
 		},
 	}
-	pull.Flags().StringP("env", "e", "", "the feature environment to copy; the app's only one when left out")
+	pull.Flags().StringP("env", "e", "", "the environment to copy; the app's only feature environment when left out")
 	pull.Flags().StringP("region", "r", "", "the region running it; found for you when left out")
 	pull.Flags().BoolP("force", "f", false, "replace values in your env file that differ from the environment's")
-	pull.Flags().String("file", home.Env.File, "the env file to write, from the repo's root")
+	pull.Flags().String("file", home.Env.File, "the env file to write, from the repo's root; stage and prod need one named")
 	secrets.AddCommand(pull, secretsPushCmd(home))
 	return secrets
 }
@@ -58,6 +60,12 @@ func secretsPull(c *cobra.Command, home cloud.Cloud) error {
 		return err
 	}
 	env, _ := c.Flags().GetString("env")
+	if brake := findSecretsBrake(root, home.AppDir()); brake != "" && outlastsBranches(env) {
+		return fmt.Errorf("pulling %s's secrets is turned off by %s", env, brake)
+	}
+	if outlastsBranches(env) && !c.Flags().Changed("file") {
+		return fmt.Errorf("%s's secrets go only into a file you name; pass --file", env)
+	}
 	env, region, err := featureEnv(c, home, app, env)
 	if err != nil {
 		return err
@@ -69,7 +77,7 @@ func secretsPull(c *cobra.Command, home cloud.Cloud) error {
 	if err != nil {
 		return err
 	}
-	vars, err := fetch(c, home, app, secrets)
+	vars, err := fetch(c, home, app, env, secrets)
 	if err != nil {
 		return err
 	}
@@ -86,7 +94,41 @@ func secretsPull(c *cobra.Command, home cloud.Cloud) error {
 		out := c.OutOrStdout()
 		_, err = fmt.Fprint(out, report(paletteFor(out), changes, file, fmt.Sprintf("%s's %s in %s", app, env, region.Name)))
 	}
+	if err == nil && env == "prod" {
+		errs := c.ErrOrStderr()
+		fmt.Fprintln(errs, paletteFor(errs).red(fmt.Sprintf("CAUTION: these are %s's production secrets, and %s now holds live credentials.", app, file)))
+	}
 	return err
+}
+
+func outlastsBranches(env string) bool { return app.Environment{Name: env}.Lasting() }
+
+func findSecretsBrake(root, appDir string) string {
+	if only, err := strconv.ParseBool(os.Getenv("CCLOUD_FEATURE_SECRETS_ONLY")); err == nil {
+		if only {
+			return "CCLOUD_FEATURE_SECRETS_ONLY"
+		}
+		return ""
+	}
+	home, _ := os.UserHomeDir()
+	for _, config := range []struct{ path, shown string }{
+		{filepath.Join(root, appDir, "app.yaml"), "featureSecretsOnly in " + filepath.Join(appDir, "app.yaml")},
+		{filepath.Join(home, ".config", "ccloud", "config.yaml"), "featureSecretsOnly in ~/.config/ccloud/config.yaml"},
+	} {
+		var set struct {
+			FeatureSecretsOnly *bool `json:"featureSecretsOnly"`
+		}
+		contents, _ := os.ReadFile(config.path)
+		_ = yaml.Unmarshal(contents, &set)
+		if set.FeatureSecretsOnly == nil {
+			continue
+		}
+		if *set.FeatureSecretsOnly {
+			return config.shown
+		}
+		return ""
+	}
+	return ""
 }
 
 func differs(changes dotenv.Changes, file, source string) error {
@@ -128,12 +170,12 @@ func report(color palette, changes dotenv.Changes, file, source string) string {
 
 var errGoogleRefused = errors.New("your Google sign-in was refused")
 
-func fetch(c *cobra.Command, home cloud.Cloud, app string, secrets []externalsecrets.Secret) ([]dotenv.Var, error) {
+func fetch(c *cobra.Command, home cloud.Cloud, app, env string, secrets []externalsecrets.Secret) ([]dotenv.Var, error) {
 	manager, err := secretManager(c, home, app, "pulled")
 	if err != nil {
 		return nil, err
 	}
-	vars, err := read(c, manager, app, secrets)
+	vars, err := read(c, manager, app, env, secrets)
 	return vars, googleRefusal(err, app, "pulled")
 }
 
@@ -173,7 +215,7 @@ func signInToGoogle(c *cobra.Command, app, nothingWas string) (string, error) {
 	return token, nil
 }
 
-func read(c *cobra.Command, manager secretmanager.Client, named string, secrets []externalsecrets.Secret) (vars []dotenv.Var, err error) {
+func read(c *cobra.Command, manager secretmanager.Client, named, env string, secrets []externalsecrets.Secret) (vars []dotenv.Var, err error) {
 	done := step(c, fmt.Sprintf("Reading %d of %s's secrets from Google Secret Manager", len(secrets), named))
 	defer func() { done(err, fmt.Sprintf("Read %d of %s's secrets", len(secrets), named)) }()
 	vars = make([]dotenv.Var, len(secrets))
@@ -185,7 +227,7 @@ func read(c *cobra.Command, manager secretmanager.Client, named string, secrets 
 	}
 	reading.Wait()
 	if err = refused(named, "read", secrets, failures); err != nil {
-		if !errors.Is(err, errGoogleRefused) {
+		if !errors.Is(err, errGoogleRefused) && !outlastsBranches(env) {
 			err = fmt.Errorf("%w; ask to be added to %s's developers", err, named)
 		}
 		return nil, err
@@ -215,9 +257,6 @@ func refused(named, verb string, secrets []externalsecrets.Secret, failures []er
 }
 
 func featureEnv(c *cobra.Command, home cloud.Cloud, named, env string) (string, cloud.Region, error) {
-	if (app.Environment{Name: env}).Lasting() {
-		return "", cloud.Region{}, fmt.Errorf("secrets pull copies a feature environment, whose secrets come from the dev project; %s is not one", env)
-	}
 	if env != "" {
 		name, _ := c.Flags().GetString("region")
 		region, err := regionFor(c, home, name, named, env)
