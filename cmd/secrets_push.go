@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/spf13/cobra"
+	"k8s.io/client-go/rest"
 
 	"github.com/cloudwalksolutions/ccloud/internal/cloud"
 	"github.com/cloudwalksolutions/ccloud/internal/dotenv"
@@ -147,7 +149,11 @@ func declaredTargets(c *cobra.Command, home cloud.Cloud, r pushRequest) ([]targe
 	for i, v := range r.vars {
 		at := slices.IndexFunc(declared, func(s externalsecrets.Secret) bool { return s.Env == v.Name })
 		if at < 0 {
-			return nil, fmt.Errorf("%s's %s gives its %s no %s from a secret; declare it in the app's chart and deploy before pushing", r.app, r.env, home.Env.Container, v.Name)
+			unread, found, err := findUnread(c, region, r, v.Name)
+			if !found {
+				return nil, cmp.Or(err, fmt.Errorf("%s's %s gives its %s no %s from a secret; declare it in the app's chart and deploy before pushing", r.app, r.env, home.Env.Container, v.Name))
+			}
+			declared, at = append(declared, unread), len(declared)
 		}
 		if home.Env.Publishes(declared[at].Name) {
 			return nil, fmt.Errorf("the platform publishes %s itself; %s cannot set it", declared[at].Name, c.CommandPath())
@@ -155,6 +161,16 @@ func declaredTargets(c *cobra.Command, home cloud.Cloud, r pushRequest) ([]targe
 		targets[i] = target{Var: v, secret: declared[at]}
 	}
 	return targets, nil
+}
+
+func findUnread(c *cobra.Command, region cloud.Region, r pushRequest, env string) (unread externalsecrets.Secret, found bool, err error) {
+	namespace, err := connect(region, func(cfg *rest.Config) (externalsecrets.Namespace, error) {
+		return externalsecrets.In(cfg, r.env+"-"+r.app)
+	})
+	if err == nil {
+		unread, found, err = namespace.FindUnread(c.Context(), env)
+	}
+	return unread, found, err
 }
 
 const (

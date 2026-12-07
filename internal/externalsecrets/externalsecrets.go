@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -52,6 +53,22 @@ func (n Namespace) Secrets(ctx context.Context, deployment, container string) ([
 		secrets = append(secrets, Secret{Env: variable.Name, Project: projects[from.store], Name: from.name, Refresh: from.refresh})
 	}
 	return secrets, err
+}
+
+func (n Namespace) FindUnread(ctx context.Context, env string) (Secret, bool, error) {
+	remotes, err := n.remotes(ctx)
+	key := "/" + strings.ReplaceAll(strings.ToLower(env), "_", "-")
+	var named []remote
+	for at, from := range remotes {
+		if strings.HasSuffix(at, key) {
+			named = append(named, from)
+		}
+	}
+	if len(named) != 1 {
+		return Secret{}, false, err
+	}
+	project, err := n.Project(ctx, named[0].store)
+	return Secret{Env: env, Project: project, Name: named[0].name, Refresh: named[0].refresh}, err == nil, err
 }
 
 var ErrNoDeployment = errors.New("no such deployment")
