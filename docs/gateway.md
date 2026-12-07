@@ -37,6 +37,28 @@ quiet stream sends `{}` now and then so proxies keep it open. A stream ends with
 why: `{"end": "max duration"}` (reconnect from the last entry's time), `{"end": "access revoked"}`,
 or another reason. 429 when the caller already follows as many streams as the gateway allows.
 
+## `GET /v1/me`
+
+Who the caller is: their email, and their GitHub login when the cloud knows it.
+
+```json
+{"email": "dev@acme.example", "github": "dev-gh"}
+```
+
+## `GET /v1/me/apps`
+
+Every app the caller develops, in every region, from the cloud's own configuration, so it answers
+at once and the same in each region. `page` is the app's own page, `stage` and `prod` its live
+addresses. `tools` are where its work lives, each with a `role` (`repository`, `board`) and a
+`kind` naming the product (`github`, `jira`), so a client shows the kinds it knows and the name of
+any other. Every field but `name` is absent when the cloud has none.
+
+```json
+{"apps": [{"name": "acme", "tenant": "acme-co", "page": "https://acme.dev", "stage": "https://app.acme.dev", "prod": "https://app.acme.example",
+   "tools": [{"role": "repository", "kind": "github", "name": "acme-co/acme", "url": "https://github.com/acme-co/acme"},
+             {"role": "board", "kind": "jira", "name": "ACME", "url": "https://acme-co.atlassian.net/browse/ACME"}]}]}
+```
+
 ## `GET /v1/apps`
 
 Every app this region hosts that the caller may read, each with its repository, its `kind`, its
@@ -139,3 +161,25 @@ caller who may not read it.
 `checks` are each flow's latest run on the pull request's head commit. `flow`, `delivery` and `ci`
 cover the last `weeks`: medians in hours, one prod deploy per commit deployed, and a commit's first
 CI run per flow as its first try.
+
+## `GET /v1/apps/{app}/state`
+
+How an app is doing at a glance, for an app the caller develops; 404 otherwise. `pulls` counts its
+open pull requests. `prod` is present only in the region running the app's prod: whether it is up
+now, and over 30 days its `uptime` and `serverErrors` as shares and its `requests` as a total. The
+answer is kept for a minute.
+
+```json
+{"pulls": {"open": 3}, "prod": {"up": true, "uptime": 0.9991, "requests": 12400, "serverErrors": 0.002}}
+```
+
+## `GET /v1/apps/{app}/pulls`
+
+The app's open pull requests, each with the feature environment built from it and its checks, as in
+`/summary`, without the weeks of history. Served by the region running the app's `ci` environment;
+404 there for a caller who may not read it.
+
+```json
+{"pulls": [{"number": 105, "url": "https://github.com/acme-co/acme/pull/105", "title": "Search by lake", "author": "dev", "branch": "feat/search",
+   "draft": false, "environment": "https://acme-105.acme.dev", "checks": [{"flow": "api-tests", "status": "Succeeded", "run": "api-tests-x1"}]}]}
+```
