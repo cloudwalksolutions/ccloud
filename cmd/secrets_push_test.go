@@ -108,6 +108,27 @@ var _ = Describe("ccloud secrets push", func() {
 			Expect(secrets.requests).To(BeEmpty())
 		})
 
+		It("pushes the first value of a key the chart declares before the API reads it, matching it by name", func() {
+			cluster.object("/apis/external-secrets.io/v1/namespaces/feat-x-acme/externalsecrets", map[string]any{
+				"apiVersion": "external-secrets.io/v1", "kind": "ExternalSecretList", "items": []any{map[string]any{
+					"metadata": map[string]any{"name": "app-secrets"},
+					"spec": map[string]any{
+						"secretStoreRef": map[string]any{"kind": "SecretStore", "name": "secret-store"},
+						"data": []any{
+							map[string]any{"secretKey": "stripe-foo", "remoteRef": map[string]any{"key": "nonprod-stripe-foo"}},
+						},
+					},
+				}},
+			})
+			secrets.empty = map[string]bool{"acme-dev/nonprod-stripe-foo": true}
+
+			Expect(run("secrets", "push", "-e", "feat-x", "--dry-run", "STRIPE_FOO")).To(Succeed())
+
+			Expect(out.String()).To(Equal("src/api/.env → acme's feat-x secrets in acme-dev:\n" +
+				"  STRIPE_FOO  nonprod-stripe-foo  first version  1…\n" +
+				"Nothing was pushed: --dry-run.\n"))
+		})
+
 		It("refuses a secret the platform publishes itself, which would only be overwritten", func() {
 			home.Env.Published = []string{"^nonprod-secret-"}
 

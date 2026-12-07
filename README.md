@@ -254,7 +254,9 @@ ccloud secrets push -e stage STRIPE_KEY STRIPE_PUBLIC_KEY
 
 The careful opposite: it adds a new version of an environment's secrets from your env file, only
 for the keys you name, and only to the secrets the environment already declares. It never creates
-a secret. It first reads each secret's latest version and shows what each would become: its first
+a secret. A key the chart declares but the API does not read yet is matched by name
+(`STRIPE_SECRET_KEY` to `stripe-secret-key`), so a new secret can get its first value before the
+deploy that reads it. It first reads each secret's latest version and shows what each would become: its first
 version, changed, or unchanged, with only the start of each value, then asks you to type the
 environment's name. `--dry-run` stops after showing; `--yes` pushes without asking. A value that is
 already the latest version adds nothing, so re-running piles nothing up. A live key going anywhere
