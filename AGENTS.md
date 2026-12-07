@@ -16,7 +16,7 @@ cloud. It is not a sign-in tool with extras, and not an admin tool for the datac
 | `workflow` | the app's CI runs: list, view, logs, watch, rerun, cancel | the cluster (`ci-<app>`) |
 | `logs`, `top`, `net` | an environment's logs, resource use and traffic | the gateway |
 | `db` | tunnel, backup, restore and reset of an environment's database | the cluster |
-| `secrets pull` | a feature environment's secrets in the local env file | the cluster, then Secret Manager |
+| `secrets pull` | an environment's secrets in the local env file, or for stage and prod a file you name | the cluster, then Secret Manager |
 | `secrets push` | new versions of the secrets an environment declares, from the local env file, for the keys named | the cluster, then Secret Manager |
 | `skills install` | skills that teach Claude Code and pi to use all of the above | nothing; embedded |
 

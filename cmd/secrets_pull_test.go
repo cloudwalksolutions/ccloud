@@ -49,18 +49,52 @@ var _ = Describe("ccloud secrets pull", func() {
 		Expect(err).To(MatchError("run ccloud secrets pull inside the app's repo"))
 	})
 
-	DescribeTable("copies only a feature environment, whose secrets come from the dev project",
-		func(env string) {
+	Context("on a machine kept to dev secrets by your own config", func() {
+		BeforeEach(func() {
+			yours := GinkgoT().TempDir()
+			GinkgoT().Setenv("HOME", yours)
+			Expect(os.MkdirAll(filepath.Join(yours, ".config", "ccloud"), 0o755)).To(Succeed())
+			Expect(os.WriteFile(filepath.Join(yours, ".config", "ccloud", "config.yaml"), []byte("devSecretsOnly: true\n"), 0o600)).To(Succeed())
+		})
+
+		It("pulls neither stage nor prod, and says which setting stopped it", func() {
 			in(acmeRepo())
 
-			err := run("secrets", "pull", "-e", env, "-r", "north1")
+			err := run("secrets", "pull", "-e", "stage", "-r", "north1", "--file", "stage.env")
 
-			Expect(err).To(MatchError("secrets pull copies a feature environment, whose secrets come from the dev project; " + env + " is not one"))
-		},
-		Entry("not stage", "stage"),
-		Entry("not prod", "prod"),
-		Entry("not ci", "ci"),
-	)
+			Expect(err).To(MatchError("pulling stage's secrets is turned off by devSecretsOnly in ~/.config/ccloud/config.yaml"))
+		})
+
+		It("goes on to the region when your shell lifts it for one command", func() {
+			GinkgoT().Setenv("CCLOUD_DEV_SECRETS_ONLY", "false")
+			in(acmeRepo())
+
+			err := run("secrets", "pull", "-e", "stage", "-r", "north1", "--file", "stage.env")
+
+			Expect(err).To(MatchError("you have not signed in to north1 yet; run ccloud clusters auth --region north1"))
+		})
+
+		It("goes on to the region when the app's own config allows what yours turns off", func() {
+			repo := acmeRepo()
+			Expect(os.WriteFile(filepath.Join(repo, ".ccloud", "app.yaml"), []byte("app: acme\ndevSecretsOnly: false\n"), 0o600)).To(Succeed())
+			in(repo)
+
+			err := run("secrets", "pull", "-e", "stage", "-r", "north1", "--file", "stage.env")
+
+			Expect(err).To(MatchError("you have not signed in to north1 yet; run ccloud clusters auth --region north1"))
+		})
+	})
+
+	It("obeys the setting in your shell over the app's config", func() {
+		GinkgoT().Setenv("CCLOUD_DEV_SECRETS_ONLY", "true")
+		repo := acmeRepo()
+		Expect(os.WriteFile(filepath.Join(repo, ".ccloud", "app.yaml"), []byte("app: acme\ndevSecretsOnly: false\n"), 0o600)).To(Succeed())
+		in(repo)
+
+		err := run("secrets", "pull", "-e", "prod", "-r", "north1", "--file", "prod.env")
+
+		Expect(err).To(MatchError("pulling prod's secrets is turned off by CCLOUD_DEV_SECRETS_ONLY"))
+	})
 
 	It("says so when no feature environment is running to copy", func() {
 		in(acmeRepo())
@@ -110,6 +144,38 @@ var _ = Describe("ccloud secrets pull", func() {
 			cluster = newFakeCluster()
 			cluster.signIn("north1")
 			cluster.secretsOf("feat-x-acme", "acme-dev", "nonprod-")
+		})
+
+		It("copies prod into the file you name, cautioning that the file holds live credentials", func() {
+			secrets.values["acme-prod/prod-stripe-key"] = "sk_live_123"
+			secrets.values["acme-prod/prod-secret-key"] = "live"
+			cluster.secretsOf("prod-acme", "acme-prod", "prod-")
+
+			Expect(run("secrets", "pull", "-e", "prod", "-r", "north1", "--file", "prod.env")).To(Succeed())
+
+			written, err := os.ReadFile(filepath.Join(repo, "prod.env"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(written)).To(Equal("STRIPE_KEY=sk_live_123\nSECRET_KEY=live\n"))
+			Expect(errs.String()).To(HaveSuffix("CAUTION: these are acme's production secrets, and prod.env now holds live credentials.\n"))
+		})
+
+		It("writes stage's secrets only into a file you name, never the env file your local API runs on", func() {
+			cluster.secretsOf("stage-acme", "acme-dev", "nonprod-")
+
+			err := run("secrets", "pull", "-e", "stage", "-r", "north1")
+
+			Expect(err).To(MatchError("stage's secrets go only into a file you name; pass --file"))
+			Expect(filepath.Join(repo, "src", "api", ".env")).NotTo(BeAnExistingFile())
+		})
+
+		It("names prod's secrets you may not read without sending you to the app's developers, who cannot read them either", func() {
+			secrets.refused = map[string]bool{"acme-prod/prod-stripe-key": true}
+			secrets.values["acme-prod/prod-secret-key"] = "live"
+			cluster.secretsOf("prod-acme", "acme-prod", "prod-")
+
+			err := run("secrets", "pull", "-e", "prod", "-r", "north1", "--file", "prod.env")
+
+			Expect(err).To(MatchError("you may not read acme's prod-stripe-key in acme-prod"))
 		})
 
 		It("signs you in to Google on stderr when it has no credentials for you, then pulls", func() {
