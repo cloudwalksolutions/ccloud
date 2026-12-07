@@ -68,7 +68,7 @@ var _ = Describe("the cloudwalk cloud", func() {
 			File:          "src/api/.env",
 			SecretManager: "https://secretmanager.googleapis.com",
 			Published:     []string{"^(nonprod|prod)-logto-"},
-			Dev:           "stage",
+			DevSecrets:    cloud.DevSecrets{DeclaredIn: "stage", ProjectIn: "ci", Store: "gcp"},
 		}))
 		Expect(cloudwalk.Cloud().Env.Publishes("nonprod-logto-app-secret")).To(BeTrue())
 		Expect(cloudwalk.Cloud().Env.Publishes("prod-stripe-secret-key")).To(BeFalse())

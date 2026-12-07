@@ -231,7 +231,8 @@ ccloud secrets pull -e dev
 ```
 
 `-e dev` copies the dev project's secrets with no feature environment running, into your local env
-file as usual. It reads which secrets from the lasting environment the cloud says shares them.
+file as usual. It takes only the list of secrets from a lasting environment's declaration, and reads
+every value from the dev project, so it needs no access to that environment's own secrets.
 
 ```sh
 ccloud secrets pull -e prod --file prod.env
