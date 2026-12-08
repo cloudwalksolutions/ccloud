@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -57,7 +59,13 @@ func tunnel(ctx context.Context, region cloud.Region, address string) error {
 		return nil
 	}
 	cloudflared := exec.Command("cloudflared", "access", "tcp", "--hostname", region.Host, "--url", address)
-	return detach(ctx, cloudflared, address, "cloudflared for "+region.Host)
+	err := detach(ctx, cloudflared, address, "cloudflared for "+region.Host)
+	if err == nil {
+		pidFile := clusterTunnel(region)
+		_ = os.MkdirAll(filepath.Dir(pidFile), 0o700)
+		_ = os.WriteFile(pidFile, []byte(strconv.Itoa(cloudflared.Process.Pid)), 0o600)
+	}
+	return err
 }
 
 func detach(ctx context.Context, process *exec.Cmd, address, what string) error {

@@ -79,6 +79,20 @@ func REST(path, context string) (*rest.Config, error) {
 	return clientcmd.NewNonInteractiveClientConfig(*cfg, context, &clientcmd.ConfigOverrides{}, nil).ClientConfig()
 }
 
+func Remove(path, context string) (bool, error) {
+	cfg, err := load(path)
+	if err != nil || cfg.Contexts[context] == nil {
+		return false, err
+	}
+	delete(cfg.Contexts, context)
+	delete(cfg.Clusters, context)
+	delete(cfg.AuthInfos, context)
+	if cfg.CurrentContext == context {
+		cfg.CurrentContext = ""
+	}
+	return true, clientcmd.WriteToFile(*cfg, path)
+}
+
 func Merge(path string, entry *api.Config) error {
 	cfg, err := load(path)
 	if err != nil {
