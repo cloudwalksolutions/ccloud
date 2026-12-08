@@ -167,11 +167,13 @@ CI run per flow as its first try.
 How an app is doing at a glance, for an app the caller develops; 404 otherwise. Any region answers
 for every region, when the caller comes through the cloud's sign-in rather than a cluster token.
 `pulls` counts its open pull requests. `prod` says whether prod is up now, and over 30 days its
-`uptime` and `serverErrors` as shares and its `requests` as a total. Each region's part is kept for
-a minute.
+`uptime` and `serverErrors` as shares and its `requests` as a total. `alerts` counts the app's
+alerts firing now, in any environment, with their titles; it is absent when the cloud cannot read
+them. Each region's part is kept for a minute.
 
 ```json
-{"pulls": {"open": 3}, "prod": {"up": true, "uptime": 0.9991, "requests": 12400, "serverErrors": 0.002}}
+{"pulls": {"open": 3}, "prod": {"up": true, "uptime": 0.9991, "requests": 12400, "serverErrors": 0.002},
+ "alerts": {"firing": 1, "titles": ["App down"]}}
 ```
 
 ## `GET /v1/apps/{app}/pulls`
