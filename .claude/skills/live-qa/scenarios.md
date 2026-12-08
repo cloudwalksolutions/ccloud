@@ -18,6 +18,13 @@ The person runs `$CC auth login` themselves, since it signs in and writes their 
 - It returns in a few seconds and no browser opens, even for a sign-in that has expired.
 - A region whose kubeconfig context was removed reads `not signed in` with `-` for its context, and it exits non-zero.
 
+The person runs `$CC auth logout --region <region>`, then `$CC auth logout`, themselves, since both
+sign them out; `$CC auth status` after each, and `$CC auth login` at the end to sign back in.
+- The first names that region's Access tokens, context and tunnel, and `auth status` shows only that region `not signed in`.
+- The second adds kubelogin's token cache and Google, and `auth status` shows nothing signed in and opens no browser.
+- `kubectl config get-contexts` has no `ccloud-` context left, and their other contexts are untouched.
+- A second `auth logout --region <region>` says on stderr there was nothing to sign out of, and exits 0.
+
 ## Where does my app run?
 `$CC app -a <app>`
 - One row per environment, with its region and URL, sorted by name.
@@ -131,5 +138,5 @@ pushed.
 - An app no region runs: says so, with no crash.
 - An environment that doesn't exist: lists the ones that do.
 - An unknown region: names the valid ones.
-- A gateway the laptop can't reach, after `cloudflared access logout <gateway>` with the network off: names each region's host and why, and opens no browser.
+- A gateway the laptop can't reach, after the person runs `$CC auth logout` and turns the network off: names each region's host and why, and opens no browser.
 - Each exits non-zero and prints nothing on stdout.

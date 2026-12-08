@@ -74,7 +74,11 @@ var _ = Describe("ccloud clusters credentials", func() {
 		Expect(err).To(MatchError("kubectl runs this for a ccloud context; sign in with ccloud clusters auth"))
 	})
 
-	It("opens the region's tunnel when none is listening, and hands kubectl your token once it is up", func() {
+	It("opens the region's tunnel when none is listening, hands kubectl your token once it is up, and notes the tunnel for auth logout to stop", func() {
+		GinkgoT().Setenv("HOME", GinkgoT().TempDir())
+		GinkgoT().Setenv("XDG_CACHE_HOME", GinkgoT().TempDir())
+		cache, err := os.UserCacheDir()
+		Expect(err).NotTo(HaveOccurred())
 		tool(bin, "cloudflared", `echo "cloudflared $*" >> `+calls+`; exec /bin/sleep 0.5`)
 		tool(bin, "kubectl-oidc_login", `echo '{"kind":"ExecCredential","status":{"token":"id-token"}}'`)
 		go func() {
@@ -88,6 +92,7 @@ var _ = Describe("ccloud clusters credentials", func() {
 		Expect(cmd.Run([]string{"clusters", "credentials", "--region", "north1"}, out, out, example, "dev")).To(Succeed())
 
 		Expect(out.String()).To(ContainSubstring(`"token":"id-token"`))
+		Expect(os.ReadFile(filepath.Join(cache, "ccloud", "tunnels", "cluster-north1.pid"))).To(MatchRegexp(`^\d+$`))
 	})
 
 	It("gives up on a cloudflared that never opens the tunnel, when kubectl stops waiting", func(ctx SpecContext) {

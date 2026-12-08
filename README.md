@@ -26,6 +26,7 @@ What a command is waiting on goes to stderr, so its output on stdout stays clean
 ccloud auth login
 ccloud auth login --region us-central1
 ccloud auth status
+ccloud auth logout
 ```
 
 `auth login` signs you in to everything ccloud reaches, once, so no later command stops to open
@@ -41,6 +42,16 @@ context you reach it by, then Google. A cell reads `signed in`, `not signed in` 
 token for it, or `failed` when you hold one the cloud turned down, with the reason on stderr. It
 exits non-zero unless everything is signed in, so a script or an agent can check before it starts.
 Google without `gcloud` installed is reported and does not count against you.
+
+`auth logout` drops all of it and prints a line for each thing it dropped: every region's Cloudflare
+Access tokens, its `ccloud-<region>` context in your kubeconfig and the tunnel kubectl opened to its
+cluster, then your sign-in to the cloud's OIDC provider and your Google application default
+credentials. `--region` drops one region's tokens, context and tunnel and keeps the last two, which
+belong to the whole cloud. Three things reach past ccloud: kubelogin keeps one token cache for
+every cluster you reach through it, so those ask you to sign in again too; Google's application
+default credentials are shared with every tool on your machine that uses them; and your browser's
+own Cloudflare session is not ccloud's to end, so the next sign-in there may need only a click. A
+tunnel opened by a ccloud older than this command is not known to it and exits on its own.
 
 ## Clusters
 
