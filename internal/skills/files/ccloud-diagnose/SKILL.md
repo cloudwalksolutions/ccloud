@@ -27,7 +27,8 @@ mistakes stage for prod.
 
 Commands take `-e <env>`. ccloud finds the region itself, and says when it needs `-r <region>`.
 A first command may open a browser to sign in. If it does, tell the person and wait; `ccloud auth login`
-does every sign-in at once, so nothing later stops for one. If a command says you have not signed
+does every sign-in at once, so nothing later stops for one, and `ccloud auth status` exits non-zero
+when one is missing, without opening a browser. If a command says you have not signed
 in to a region, run `ccloud clusters auth --region <region>`.
 
 Put the verb first in `kubectl` commands, then the context and namespace:

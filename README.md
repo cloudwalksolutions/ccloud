@@ -25,6 +25,7 @@ What a command is waiting on goes to stderr, so its output on stdout stays clean
 ```sh
 ccloud auth login
 ccloud auth login --region us-central1
+ccloud auth status
 ```
 
 `auth login` signs you in to everything ccloud reaches, once, so no later command stops to open
@@ -33,6 +34,13 @@ provider, and Google for `secrets`. A sign-in that still works is left as it is.
 `ccloud-<region>` context to your kubeconfig for every region and leaves kubectl on the context it
 was using. Without `gcloud` on your `PATH` it skips Google and says so. `--region` signs in to one
 region instead of all of them.
+
+`auth status` says which of those sign-ins still work, and never opens a browser. It prints who you
+are, then for each region whether its gateway and its cluster still accept you and the kubeconfig
+context you reach it by, then Google. A cell reads `signed in`, `not signed in` when you hold no
+token for it, or `failed` when you hold one the cloud turned down, with the reason on stderr. It
+exits non-zero unless everything is signed in, so a script or an agent can check before it starts.
+Google without `gcloud` installed is reported and does not count against you.
 
 ## Clusters
 
