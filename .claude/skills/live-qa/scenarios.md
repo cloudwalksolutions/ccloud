@@ -13,6 +13,11 @@ The person runs `$CC auth login` themselves, since it signs in and writes their 
 - `$CC app list` and `$CC workflow list -a <app>` then answer without opening a browser.
 - `$CC auth login --region <region>` names only that region.
 
+`$CC auth status`, then `$CC auth status --region <region>`.
+- The email is the person's own, every cell reads `signed in`, each context is `ccloud-<region>`, and it exits 0.
+- It returns in a few seconds and no browser opens, even for a sign-in that has expired.
+- A region whose kubeconfig context was removed reads `not signed in` with `-` for its context, and it exits non-zero.
+
 ## Where does my app run?
 `$CC app -a <app>`
 - One row per environment, with its region and URL, sorted by name.

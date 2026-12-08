@@ -42,7 +42,7 @@ func authCmd(home cloud.Cloud) *cobra.Command {
 		}
 		return signInToGoogleForSecrets(c)
 	}
-	auth.AddCommand(login)
+	auth.AddCommand(login, authStatusCmd(home))
 	return auth
 }
 

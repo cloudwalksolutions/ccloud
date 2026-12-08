@@ -12,6 +12,7 @@ cloud. It is not a sign-in tool with extras, and not an admin tool for the datac
 | Group | What it gives a developer | Reads through |
 |---|---|---|
 | `auth login` | one sign-in to every region's gateway and cluster, and to Google for secrets | Cloudflare Access + OIDC, then gcloud |
+| `auth status` | which of those sign-ins still work, per region, without opening a browser | the gateway and the cluster |
 | `clusters` | sign-in to a region, a `ccloud-<region>` kubeconfig context | Cloudflare Access + OIDC |
 | `app` | the app's environments, URLs, regions and deploy state; `--summary` of PRs and delivery | the gateway |
 | `workflow` | the app's CI runs: list, view, logs, watch, rerun, cancel | the cluster (`ci-<app>`) |

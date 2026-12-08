@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os/exec"
@@ -68,22 +69,26 @@ func (s *session) idToken(c *cobra.Command, home cloud.Cloud) (string, error) {
 	if s.id != "" {
 		return s.id, nil
 	}
-	oidc := exec.CommandContext(c.Context(), "kubectl-oidc_login", oidcArgs(home)...)
-	oidc.Stderr = c.ErrOrStderr()
-	credential, err := oidc.Output()
-	var exchanged clientauthentication.ExecCredential
-	if err != nil || json.Unmarshal(credential, &exchanged) != nil || exchanged.Status == nil {
+	s.id = oidcToken(c, home, c.ErrOrStderr())
+	if s.id == "" {
 		return "", fmt.Errorf("signing in to %s failed", home.Issuer)
 	}
-	s.id = exchanged.Status.Token
 	return s.id, nil
 }
 
-func (s *session) accessToken(c *cobra.Command, region cloud.Region, address *url.URL) (string, error) {
-	token := func() (string, error) {
-		out, err := exec.CommandContext(c.Context(), "cloudflared", "access", "token", "--app="+region.Gateway).Output()
-		return strings.TrimSpace(string(out)), err
+func oidcToken(c *cobra.Command, home cloud.Cloud, stderr io.Writer, extra ...string) string {
+	oidc := exec.CommandContext(c.Context(), "kubectl-oidc_login", append(oidcArgs(home), extra...)...)
+	oidc.Stderr = stderr
+	credential, err := oidc.Output()
+	var exchanged clientauthentication.ExecCredential
+	if err != nil || json.Unmarshal(credential, &exchanged) != nil || exchanged.Status == nil {
+		return ""
 	}
+	return exchanged.Status.Token
+}
+
+func (s *session) accessToken(c *cobra.Command, region cloud.Region, address *url.URL) (string, error) {
+	token := func() (string, error) { return accessToken(c, region.Gateway) }
 	if signedIn, err := token(); err == nil && signedIn != "" {
 		return signedIn, nil
 	}
@@ -98,6 +103,11 @@ func (s *session) accessToken(c *cobra.Command, region cloud.Region, address *ur
 		return "", fmt.Errorf("signing in to %s through Cloudflare Access: %w", region.Gateway, err)
 	}
 	return token()
+}
+
+func accessToken(c *cobra.Command, app string) (string, error) {
+	out, err := exec.CommandContext(c.Context(), "cloudflared", "access", "token", "--app="+app).Output()
+	return strings.TrimSpace(string(out)), err
 }
 
 func reach(ctx context.Context, address *url.URL) error {
