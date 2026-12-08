@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"os/exec"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -21,13 +20,8 @@ func clustersCmd(home cloud.Cloud) *cobra.Command {
 		Short:   "Sign in to a region's cluster and add it to your kubeconfig as ccloud-<region>; in an app repo, every region hosting it",
 		Example: "  ccloud clusters auth --region " + first,
 	}, func(c *cobra.Command, region cloud.Region) error {
-		if home.ClientID == "" {
-			return fmt.Errorf("this ccloud was built without an OIDC client for the %s cloud; install a release build", home.Name)
-		}
-		for _, tool := range []string{"kubectl", "cloudflared", "kubectl-oidc_login"} {
-			if _, err := exec.LookPath(tool); err != nil {
-				return fmt.Errorf("%s is not on your PATH; ccloud needs kubectl, cloudflared and kubelogin (kubectl-oidc_login)", tool)
-			}
+		if err := canSignIn(home); err != nil {
+			return err
 		}
 		return auth(c, home, region)
 	}))

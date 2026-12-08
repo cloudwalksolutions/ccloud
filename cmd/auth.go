@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"k8s.io/client-go/tools/clientcmd"
+	"k8s.io/client-go/tools/clientcmd/api"
 
 	"github.com/cloudwalksolutions/ccloud/internal/cloud"
 	"github.com/cloudwalksolutions/ccloud/internal/kubeconfig"
@@ -17,10 +18,22 @@ import (
 
 func auth(c *cobra.Command, home cloud.Cloud, region cloud.Region) error {
 	entry := kubeconfig.Entry(home, region)
+	who, err := signInToCluster(c, region, entry)
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(c.OutOrStdout(), who)
+	if err := kubeconfig.Merge(kubeconfig.Path(), entry); err != nil {
+		return err
+	}
+	return switched(c, region)
+}
+
+func signInToCluster(c *cobra.Command, region cloud.Region, entry *api.Config) (string, error) {
 	trial := kubeconfig.Path() + "." + region.Context()
 	defer func() { _ = os.Remove(trial) }()
 	if err := clientcmd.WriteToFile(*entry, trial); err != nil {
-		return err
+		return "", err
 	}
 
 	done := step(c, fmt.Sprintf("Signing in to %s's cluster", region.Name))
@@ -30,11 +43,7 @@ func auth(c *cobra.Command, home cloud.Cloud, region cloud.Region) error {
 	err := whoami.Run()
 	done(err, fmt.Sprintf("Signed in to %s's cluster", region.Name))
 	if err != nil {
-		return fmt.Errorf("signing in to %s failed, so your kubeconfig is unchanged: %s", region.Name, strings.TrimSpace(reason.String()))
+		return "", fmt.Errorf("signing in to %s failed, so your kubeconfig is unchanged: %s", region.Name, strings.TrimSpace(reason.String()))
 	}
-	fmt.Fprint(c.OutOrStdout(), who.String())
-	if err := kubeconfig.Merge(kubeconfig.Path(), entry); err != nil {
-		return err
-	}
-	return switched(c, region)
+	return who.String(), nil
 }
