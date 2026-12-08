@@ -8,7 +8,7 @@ curl -fsSL https://cloudwalksolutions.dev/ccloud | sh
 
 The script installs the latest release, checked against its published checksums, into
 `~/.local/bin` (`CCLOUD_INSTALL_DIR` to change it). ccloud also needs `kubectl`, `cloudflared` and
-kubelogin on your `PATH`, and `ccloud clusters auth` names whichever is missing. On macOS, the cask
+kubelogin on your `PATH`, and `ccloud auth login` names whichever is missing. On macOS, the cask
 brings all three with it:
 
 ```sh
@@ -19,6 +19,20 @@ brew install --cask cloudwalksolutions/tap/ccloud
 `CCLOUD_NO_UPDATE_CHECK=1` turns that off.
 
 What a command is waiting on goes to stderr, so its output on stdout stays clean to pipe or parse.
+
+## Sign in
+
+```sh
+ccloud auth login
+ccloud auth login --region us-central1
+```
+
+`auth login` signs you in to everything ccloud reaches, once, so no later command stops to open
+your browser: each region's gateway and cluster, through your cloud's Cloudflare Access and its OIDC
+provider, and Google for `secrets`. A sign-in that still works is left as it is. It adds a
+`ccloud-<region>` context to your kubeconfig for every region and leaves kubectl on the context it
+was using. Without `gcloud` on your `PATH` it skips Google and says so. `--region` signs in to one
+region instead of all of them.
 
 ## Clusters
 

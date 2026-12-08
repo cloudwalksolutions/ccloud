@@ -236,7 +236,7 @@ func googleRefusal(err error, app, nothingWas string) error {
 func secretManager(c *cobra.Command, home cloud.Cloud, app, nothingWas string) (secretmanager.Client, error) {
 	token, err := googleToken(c)
 	if err != nil {
-		token, err = signInToGoogle(c, app, nothingWas)
+		token, err = signInToGoogle(c, fmt.Sprintf("to read %s's secrets", app), "nothing was "+nothingWas)
 	}
 	return secretmanager.Client{URL: home.Env.SecretManager, Token: token}, err
 }
@@ -246,8 +246,8 @@ func googleToken(c *cobra.Command) (string, error) {
 	return strings.TrimSpace(string(token)), err
 }
 
-func signInToGoogle(c *cobra.Command, app, nothingWas string) (string, error) {
-	done := step(c, fmt.Sprintf("Signing you in to Google to read %s's secrets", app))
+func signInToGoogle(c *cobra.Command, why, otherwise string) (string, error) {
+	done := step(c, "Signing you in to Google "+why)
 	login := exec.CommandContext(c.Context(), "gcloud", "auth", "application-default", "login")
 	login.Stdin, login.Stdout, login.Stderr = c.InOrStdin(), c.ErrOrStderr(), c.ErrOrStderr()
 	err := login.Run()
@@ -257,7 +257,7 @@ func signInToGoogle(c *cobra.Command, app, nothingWas string) (string, error) {
 	}
 	done(err, "Signed in to Google")
 	if err != nil {
-		return "", fmt.Errorf("signing in to Google failed, so nothing was %s", nothingWas)
+		return "", fmt.Errorf("signing in to Google failed, so %s", otherwise)
 	}
 	return token, nil
 }

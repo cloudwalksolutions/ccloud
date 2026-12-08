@@ -1,6 +1,7 @@
 package kubeconfig
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -86,6 +87,6 @@ func Merge(path string, entry *api.Config) error {
 	maps.Copy(cfg.Clusters, entry.Clusters)
 	maps.Copy(cfg.AuthInfos, entry.AuthInfos)
 	maps.Copy(cfg.Contexts, entry.Contexts)
-	cfg.CurrentContext = entry.CurrentContext
+	cfg.CurrentContext = cmp.Or(entry.CurrentContext, cfg.CurrentContext)
 	return clientcmd.WriteToFile(*cfg, path)
 }

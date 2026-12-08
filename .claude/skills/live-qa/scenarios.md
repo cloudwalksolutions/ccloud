@@ -4,6 +4,15 @@ Each is what a developer is trying to find out, the commands they'd run, and wha
 `$CC` is the binary under test; `<app>` and `<env>` are the app named for this run and one of its
 environments.
 
+## Am I signed in to everything?
+The person runs `$CC auth login` themselves, since it signs in and writes their kubeconfig; note
+`kubectl config current-context` before and after.
+- A browser opens only for a sign-in they lack; a second run opens none and finishes in seconds.
+- stderr names each region's gateway and cluster in turn, then Google; stdout is empty.
+- Every region has a `ccloud-<region>` context, and the current context is the one from before.
+- `$CC app list` and `$CC workflow list -a <app>` then answer without opening a browser.
+- `$CC auth login --region <region>` names only that region.
+
 ## Where does my app run?
 `$CC app -a <app>`
 - One row per environment, with its region and URL, sorted by name.
