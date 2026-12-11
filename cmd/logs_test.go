@@ -441,7 +441,7 @@ esac`)
 
 		Expect(run("logs", "-a", "acme", "-e", "prod", "-r", "north1", "--tail", "1")).To(Succeed())
 
-		Expect(lines(errs)).To(ContainElement("Showed the newest 1 lines; raise --tail or narrow --since or --until for more."))
+		Expect(lines(errs)).To(ContainElement("Showed the newest 1 line; raise --tail or narrow --since or --until for more."))
 	})
 
 	It("shows today's lines by the time alone, to the millisecond", func() {

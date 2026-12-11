@@ -173,7 +173,7 @@ func finishPage(c *cobra.Command, page gateway.Page, format string) {
 		_ = json.NewEncoder(c.OutOrStdout()).Encode(map[string]string{"next": entries[len(entries)-1].Time.Add(time.Nanosecond).UTC().Format(time.RFC3339Nano)})
 	}
 	if page.Truncated {
-		fmt.Fprintf(c.ErrOrStderr(), "Showed the newest %d lines; raise --tail or narrow --since or --until for more.\n", len(entries))
+		fmt.Fprintf(c.ErrOrStderr(), "Showed the newest %s; raise --tail or narrow --since or --until for more.\n", quantity(len(entries), "line"))
 	}
 }
 
