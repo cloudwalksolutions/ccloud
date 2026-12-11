@@ -58,7 +58,7 @@ func logContainersCmd(home cloud.Cloud) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		done := step(c, fmt.Sprintf("Reading which containers %s's %s logged in %s", app, env, region.Name))
+		done := step(c, fmt.Sprintf("Reading which containers %s's %s logged in %s", app, nameSource(c, env), region.Name))
 		signedIn, err := sessionOf(c).gateway(c, home, region)
 		var containers []string
 		if err == nil {
@@ -67,7 +67,7 @@ func logContainersCmd(home cloud.Cloud) *cobra.Command {
 				"start":     {time.Now().Add(-24 * time.Hour).UTC().Format(time.RFC3339)},
 			})
 		}
-		done(err, fmt.Sprintf("%s's %s logged %s", app, env, quantity(len(containers), "container")))
+		done(err, fmt.Sprintf("%s's %s logged %s", app, nameSource(c, env), quantity(len(containers), "container")))
 		for _, container := range containers {
 			fmt.Fprintln(c.OutOrStdout(), container)
 		}
@@ -76,6 +76,13 @@ func logContainersCmd(home cloud.Cloud) *cobra.Command {
 	command.Flags().StringP("env", "e", "", envHelp)
 	command.Flags().Bool("idp", false, idpHelp)
 	return command
+}
+
+func nameSource(c *cobra.Command, env string) string {
+	if idp, _ := c.Flags().GetBool("idp"); idp {
+		return env + " identity provider"
+	}
+	return env
 }
 
 func namedEnv(c *cobra.Command) (string, error) {
@@ -110,9 +117,9 @@ func readLogs(c *cobra.Command, home cloud.Cloud, region cloud.Region, app strin
 	if err != nil {
 		return err
 	}
-	done := step(c, fmt.Sprintf("Reading %s's %s logs in %s", app, env, region.Name))
+	done := step(c, fmt.Sprintf("Reading %s's %s logs in %s", app, nameSource(c, env), region.Name))
 	page, err := reader.read(query)
-	done(err, fmt.Sprintf("Read %s of %s's %s logs", quantity(len(page.Entries), "line"), app, env))
+	done(err, fmt.Sprintf("Read %s of %s's %s logs", quantity(len(page.Entries), "line"), app, nameSource(c, env)))
 	if c.Context().Err() != nil {
 		return nil
 	}
