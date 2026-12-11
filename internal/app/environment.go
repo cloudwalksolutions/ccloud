@@ -16,7 +16,12 @@ type Environment struct {
 	Namespace string  `json:"namespace"`
 	URL       string  `json:"url,omitempty"`
 	Deploy    *Deploy `json:"deploy,omitempty"`
+	IDP       *IDP    `json:"idp,omitempty"`
 	Region    string  `json:"-"`
+}
+
+type IDP struct {
+	Namespace string `json:"namespace"`
 }
 
 type Deploy struct {
@@ -72,6 +77,22 @@ func (e Environments) Named(name string) (Environment, error) {
 		return found[0], nil
 	}
 	return Environment{}, fmt.Errorf("%s both host %s's %s; name one with --region", And(regionsOf(found)), e.App, name)
+}
+
+func (e Environments) IdentityProviderOf(environment Environment) (string, error) {
+	if environment.IDP != nil {
+		return environment.IDP.Namespace, nil
+	}
+	var with []string
+	for _, other := range e.All {
+		if other.IDP != nil {
+			with = append(with, "-e "+other.Name)
+		}
+	}
+	if len(with) == 0 {
+		return "", fmt.Errorf("%s has no identity provider you may read", e.App)
+	}
+	return "", fmt.Errorf("%s's %s has no identity provider of its own; try --idp with %s", e.App, environment.Name, strings.Join(with, " or "))
 }
 
 func (e Environments) Feature() (Environment, error) {

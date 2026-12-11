@@ -70,6 +70,17 @@ var _ = Describe("ccloud workflow logs", func() {
 		Expect(err).To(MatchError("the gateway answered 403 Forbidden: dev@example.test may not read logs in prod-acme"))
 	})
 
+	It("fails with the Access sign-in error when a deleted step pod's log must come from the gateway", func() {
+		bin := GinkgoT().TempDir()
+		GinkgoT().Setenv("PATH", bin)
+		tool(bin, "cloudflared", `echo "Unable to reach the login page" >&2; exit 1`)
+
+		err := run("workflow", "logs", "api-tests-x7k2p", "-a", "acme", "-r", "north1")
+
+		Expect(err).To(MatchError(HavePrefix("signing in to " + home.Regions[0].Gateway + " through Cloudflare Access")))
+		Expect(gateway.asked).To(BeEmpty())
+	})
+
 	It("passes over a step that never ran, which has no log anywhere", func() {
 		ci.workflows("ci-acme", ciRun("release-m4k2p", started).flow("release").finished("Succeeded", time.Minute).
 			step("release-m4k2p-1", "build", "Succeeded", started, 30*time.Second, "").

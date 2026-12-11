@@ -85,6 +85,14 @@ func regionFor(c *cobra.Command, home cloud.Cloud, name, app, env string) (cloud
 	return home.Find(environment.Region)
 }
 
+func environmentsIn(c *cobra.Command, home cloud.Cloud, region cloud.Region, named string) (app.Environments, error) {
+	found, err := sessionOf(c).environmentsOf(c, home, region, named)
+	for i := range found {
+		found[i].Region = region.Name
+	}
+	return app.Environments{App: named, All: found}, err
+}
+
 func everyRegionsEnvironments(c *cobra.Command, home cloud.Cloud, named string) (app.Environments, error) {
 	environments := app.Environments{App: named}
 	done := step(c, fmt.Sprintf("Finding where %s runs in %s", named, app.And(home.Names())))
@@ -93,11 +101,7 @@ func everyRegionsEnvironments(c *cobra.Command, home cloud.Cloud, named string) 
 	var asking sync.WaitGroup
 	for i, region := range home.Regions {
 		asking.Go(func() {
-			signedIn, err := sessionOf(c).gateway(c, home, region)
-			if err == nil {
-				found[i], err = signedIn.Environments(c.Context(), named)
-			}
-			failed[i] = err
+			found[i], failed[i] = sessionOf(c).environmentsOf(c, home, region, named)
 		})
 	}
 	asking.Wait()
