@@ -28,7 +28,7 @@ var _ = Describe("ccloud logs", func() {
 
 	BeforeEach(func() {
 		out, errs = &bytes.Buffer{}, &bytes.Buffer{}
-		gateway = &fakeGateway{}
+		gateway = &fakeGateway{hosts: []string{"prod"}}
 		home = servedBy(gateway)
 		signInTools()
 	})
@@ -37,6 +37,46 @@ var _ = Describe("ccloud logs", func() {
 		err := run("logs", "-a", "acme", "-r", "north1")
 
 		Expect(err).To(MatchError(ContainSubstring("which environment? ccloud logs --env <env>")))
+	})
+
+	It("names the environments the app has when asked for one it does not, even in a region you name", func() {
+		Expect(run("logs", "-a", "acme", "-e", "qa", "-r", "north1")).To(MatchError("no region hosts acme's qa; it has prod (north1)"))
+		Expect(run("logs", "containers", "-a", "acme", "-e", "qa", "-r", "north1")).To(MatchError("no region hosts acme's qa; it has prod (north1)"))
+		Expect(gateway.asked).To(BeEmpty())
+	})
+
+	It("stops quietly when you press Ctrl-C while the gateway is still answering", func(ctx SpecContext) {
+		interrupted, interrupt := context.WithCancel(ctx)
+		gateway.after = func(int) {
+			interrupt()
+			<-time.After(500 * time.Millisecond)
+		}
+
+		Expect(cmd.RunContext(interrupted, []string{"logs", "-a", "acme", "-e", "prod", "-r", "north1"}, out, out, home, "dev")).To(Succeed())
+	}, SpecTimeout(3*time.Second))
+
+	It("names the environments whose identity provider you can read, when the one you named has none", func() {
+		gateway.hosts = []string{"boat-105", "prod", "stage"}
+		gateway.idps = map[string]string{"prod": "prod-auth-acme", "stage": "dev-auth-acme"}
+
+		err := run("logs", "-a", "acme", "-e", "boat-105", "-r", "north1", "--idp")
+
+		Expect(err).To(MatchError("acme's boat-105 has no identity provider of its own; try --idp with -e prod or -e stage"))
+		Expect(gateway.asked).To(BeEmpty())
+	})
+
+	It("says so when the app has no identity provider you may read", func() {
+		err := run("logs", "-a", "acme", "-e", "prod", "-r", "north1", "--idp")
+
+		Expect(err).To(MatchError("acme has no identity provider you may read"))
+	})
+
+	It("reads the environment's identity provider instead of the app, when asked to", func() {
+		gateway.idps = map[string]string{"prod": "prod-auth-acme"}
+
+		Expect(run("logs", "-a", "acme", "-e", "prod", "-r", "north1", "--idp")).To(Succeed())
+
+		Expect(gateway.asked[0].URL.Query()["namespace"]).To(Equal([]string{"prod-auth-acme"}))
 	})
 
 	It("flattens a JSON line into its level, message and fields, and leaves other lines as they are", func() {
@@ -206,6 +246,14 @@ var _ = Describe("ccloud logs", func() {
 		Expect(time.Parse(time.RFC3339, gateway.asked[0].URL.Query().Get("start"))).To(BeTemporally("~", time.Now().Add(-24*time.Hour), 5*time.Second))
 	})
 
+	It("lists the containers of the environment's identity provider, when asked to", func() {
+		gateway.idps = map[string]string{"prod": "prod-auth-acme"}
+
+		Expect(run("logs", "containers", "-a", "acme", "-e", "prod", "-r", "north1", "--idp")).To(Succeed())
+
+		Expect(gateway.asked[0].URL.Query()["namespace"]).To(Equal([]string{"prod-auth-acme"}))
+	})
+
 	It("refuses an end it cannot read", func() {
 		err := run("logs", "-a", "acme", "-e", "prod", "-r", "north1", "--until", "yesterday")
 
@@ -234,7 +282,7 @@ var _ = Describe("ccloud logs", func() {
 	})
 
 	It("says so when the cluster does not let you read that environment's logs", func() {
-		gateway.refuse = http.StatusForbidden
+		gateway.refuseLogs = http.StatusForbidden
 
 		err := run("logs", "-a", "acme", "-e", "prod", "-r", "north1")
 
@@ -329,7 +377,7 @@ esac`)
 	})
 
 	It("names the gateway and what it answered when it cannot serve logs", func() {
-		gateway.refuse = http.StatusBadGateway
+		gateway.refuseLogs = http.StatusBadGateway
 
 		err := run("logs", "-a", "acme", "-e", "prod", "-r", "north1")
 

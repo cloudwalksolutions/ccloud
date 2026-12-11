@@ -18,21 +18,23 @@ import (
 )
 
 type fakeGateway struct {
-	mu        sync.Mutex
-	asked     []*http.Request
-	answers   []string
-	refuse    int
-	after     func(asked int)
-	hosts     []string
-	deploys   map[string]string
-	apps      string
-	resources string
-	network   string
-	summary   string
-	paths     map[string]string
-	streams   []reply
-	slow      time.Duration
-	asking    func()
+	mu         sync.Mutex
+	asked      []*http.Request
+	answers    []string
+	refuse     int
+	refuseLogs int
+	after      func(asked int)
+	hosts      []string
+	deploys    map[string]string
+	idps       map[string]string
+	apps       string
+	resources  string
+	network    string
+	summary    string
+	paths      map[string]string
+	streams    []reply
+	slow       time.Duration
+	asking     func()
 }
 
 type reply struct {
@@ -65,15 +67,19 @@ func tool(bin, name, script string) {
 }
 
 func (g *fakeGateway) serve(w http.ResponseWriter, r *http.Request) {
-	if g.refuse == 0 && g.answer(w, r) {
+	refused := g.refuse
+	if strings.HasPrefix(r.URL.Path, "/v1/logs") {
+		refused = cmp.Or(g.refuse, g.refuseLogs)
+	}
+	if refused == 0 && g.answer(w, r) {
 		return
 	}
 	asked := g.record(r)
 	if g.after != nil {
 		defer g.after(asked)
 	}
-	if g.refuse != 0 {
-		http.Error(w, "dev@example.test may not read logs in prod-acme", g.refuse)
+	if refused != 0 {
+		http.Error(w, "dev@example.test may not read logs in prod-acme", refused)
 		return
 	}
 	if r.URL.Path == "/v1/logs/stream" {
@@ -141,6 +147,9 @@ func (g *fakeGateway) environments(w http.ResponseWriter, app string) {
 		}
 		if deploy, ok := g.deploys[env]; ok {
 			url += `,"deploy":` + deploy
+		}
+		if idp, ok := g.idps[env]; ok {
+			url += fmt.Sprintf(`,"idp":{"namespace":%q}`, idp)
 		}
 		environments = append(environments, fmt.Sprintf(`{"name":%q,"namespace":"%s-%s"%s}`, env, env, app, url))
 	}

@@ -13,9 +13,12 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/cloudwalksolutions/ccloud/internal/app"
 	"github.com/cloudwalksolutions/ccloud/internal/cloud"
 	"github.com/cloudwalksolutions/ccloud/internal/gateway"
 )
+
+const idpHelp = "the environment's identity provider, such as its sign-in service, rather than the app"
 
 func logsCmd(home cloud.Cloud) *cobra.Command {
 	command := appCmd(home, &cobra.Command{
@@ -27,6 +30,7 @@ func logsCmd(home cloud.Cloud) *cobra.Command {
 	})
 	flags := command.Flags()
 	flags.StringP("env", "e", "", envHelp)
+	flags.Bool("idp", false, idpHelp)
 	flags.Duration("since", time.Hour, "how far back to read")
 	flags.String("since-time", "", "read from this time, such as 2026-10-26T07:00:00Z, rather than --since ago")
 	flags.String("until", "", "read up to this time, or a while ago such as 10m; now when left out")
@@ -50,12 +54,16 @@ func logContainersCmd(home cloud.Cloud) *cobra.Command {
 		Example: "  ccloud logs containers -e stage",
 	}, namedEnv, func(c *cobra.Command, region cloud.Region, app string) error {
 		env, _ := c.Flags().GetString("env")
+		namespace, err := namespaceToRead(c, home, region, app, env)
+		if err != nil {
+			return err
+		}
 		done := step(c, fmt.Sprintf("Reading which containers %s's %s logged in %s", app, env, region.Name))
 		signedIn, err := sessionOf(c).gateway(c, home, region)
 		var containers []string
 		if err == nil {
 			containers, err = signedIn.Containers(c.Context(), url.Values{
-				"namespace": {env + "-" + app},
+				"namespace": {namespace},
 				"start":     {time.Now().Add(-24 * time.Hour).UTC().Format(time.RFC3339)},
 			})
 		}
@@ -66,6 +74,7 @@ func logContainersCmd(home cloud.Cloud) *cobra.Command {
 		return err
 	})
 	command.Flags().StringP("env", "e", "", envHelp)
+	command.Flags().Bool("idp", false, idpHelp)
 	return command
 }
 
@@ -80,7 +89,18 @@ func namedEnv(c *cobra.Command) (string, error) {
 func readLogs(c *cobra.Command, home cloud.Cloud, region cloud.Region, app string) error {
 	env, _ := c.Flags().GetString("env")
 	reader := &logReader{c: c, home: home, region: region}
-	query, err := logsQuery(c, env+"-"+app)
+	err := reader.signIn()
+	var namespace string
+	if err == nil {
+		namespace, err = namespaceToRead(c, home, region, app, env)
+	}
+	if c.Context().Err() != nil {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	query, err := logsQuery(c, namespace)
 	if err != nil {
 		return err
 	}
@@ -118,6 +138,18 @@ func readLogs(c *cobra.Command, home cloud.Cloud, region cloud.Region, app strin
 	}
 	finishPage(c, page, printer.format)
 	return nil
+}
+
+func namespaceToRead(c *cobra.Command, home cloud.Cloud, region cloud.Region, named, env string) (string, error) {
+	environments, err := environmentsIn(c, home, region, named)
+	var environment app.Environment
+	if err == nil {
+		environment, err = environments.Named(env)
+	}
+	if idp, _ := c.Flags().GetBool("idp"); err != nil || !idp {
+		return environment.Namespace, err
+	}
+	return environments.IdentityProviderOf(environment)
 }
 
 func printerFor(c *cobra.Command) (logPrinter, error) {
@@ -269,18 +301,18 @@ type logReader struct {
 	signedIn *gateway.Gateway
 }
 
-func (r *logReader) read(query url.Values) (gateway.Page, error) {
-	if err := r.signIn(); err != nil {
-		return gateway.Page{}, err
-	}
-	return r.signedIn.Read(r.c.Context(), query)
-}
-
 func (r *logReader) stream(query url.Values, each func(gateway.Entry) error) (string, error) {
 	if err := r.signIn(); err != nil {
 		return "", err
 	}
 	return r.signedIn.Stream(r.c.Context(), query, each)
+}
+
+func (r *logReader) read(query url.Values) (gateway.Page, error) {
+	if err := r.signIn(); err != nil {
+		return gateway.Page{}, err
+	}
+	return r.signedIn.Read(r.c.Context(), query)
 }
 
 func (r *logReader) signIn() error {

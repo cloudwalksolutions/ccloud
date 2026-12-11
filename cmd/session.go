@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -15,14 +16,16 @@ import (
 	"github.com/spf13/cobra"
 	clientauthentication "k8s.io/client-go/pkg/apis/clientauthentication/v1"
 
+	"github.com/cloudwalksolutions/ccloud/internal/app"
 	"github.com/cloudwalksolutions/ccloud/internal/cloud"
 	"github.com/cloudwalksolutions/ccloud/internal/gateway"
 )
 
 type session struct {
-	gateways sync.Map
-	prompts  sync.Mutex
-	id       string
+	gateways     sync.Map
+	environments sync.Map
+	prompts      sync.Mutex
+	id           string
 }
 
 type sessionKey struct{}
@@ -54,6 +57,22 @@ func (s *session) gateway(c *cobra.Command, home cloud.Cloud, region cloud.Regio
 	signedIn := gateway.Gateway{URL: address, AccessToken: access, IDToken: id, Timeout: home.GatewayTimeout}
 	s.gateways.Store(region.Name, signedIn)
 	return signedIn, nil
+}
+
+func (s *session) environmentsOf(c *cobra.Command, home cloud.Cloud, region cloud.Region, named string) ([]app.Environment, error) {
+	key := region.Name + "/" + named
+	if found, ok := s.environments.Load(key); ok {
+		return slices.Clone(found.([]app.Environment)), nil
+	}
+	signedIn, err := s.gateway(c, home, region)
+	var found []app.Environment
+	if err == nil {
+		found, err = signedIn.Environments(c.Context(), named)
+	}
+	if err == nil {
+		s.environments.Store(key, slices.Clone(found))
+	}
+	return found, err
 }
 
 func (s *session) forget(region cloud.Region) {
