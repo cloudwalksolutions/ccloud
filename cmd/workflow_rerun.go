@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -10,6 +11,9 @@ import (
 )
 
 func workflowRerun(c *cobra.Command, region cloud.Region, app string, runs workflows.Runs, run workflows.Run) error {
+	if run.Flow() == "release" {
+		return errors.New("a release starts only from a push to main; push or merge to start one")
+	}
 	started, err := runs.Rerun(c.Context(), run)
 	if err != nil {
 		return errMayNotChange(err, region, app)

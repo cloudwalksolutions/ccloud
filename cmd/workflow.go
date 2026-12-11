@@ -62,6 +62,7 @@ func workflowCmd(home cloud.Cloud) *cobra.Command {
 	workflow.AddCommand(runCmd(home, &cobra.Command{
 		Use:     "rerun <run> [--app <app>]",
 		Short:   "Start the run again from the beginning, for the same pull request and commit",
+		Long:    "Start the run again from the beginning, for the same pull request and commit.\n\nA release cannot be rerun: it starts only from a push to main.",
 		Example: "  ccloud workflow rerun api-tests-x7k2p",
 	}, workflowRerun))
 	return workflow
