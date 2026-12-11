@@ -37,6 +37,15 @@ var _ = Describe("ccloud workflow rerun", func() {
 		Expect(err).To(MatchError("you may not cancel or rerun acme's runs in north1 (ci-acme)"))
 	})
 
+	It("refuses a release, which starts only from a push to main", func() {
+		ci.workflows("ci-acme", ciRun("release-x7k2p", time.Now().Add(-time.Hour)).flow("release").finished("Failed", time.Minute))
+
+		err := run("workflow", "rerun", "release-x7k2p", "-a", "acme", "-r", "north1")
+
+		Expect(err).To(MatchError("a release starts only from a push to main; push or merge to start one"))
+		Expect(ci.writes).To(BeEmpty())
+	})
+
 	It("starts a new run of the same flow, for the same pull request and commit, without Argo's own bookkeeping", func() {
 		original := ciRun("api-tests-x7k2p", time.Now().Add(-time.Hour)).flow("api-tests").
 			pr("105", "3f9a2c4e1d", "feat/BOAT-105/search").finished("Failed", time.Minute).
