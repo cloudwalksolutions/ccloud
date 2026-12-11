@@ -70,7 +70,7 @@ var _ = Describe("ccloud workflow logs", func() {
 		Expect(err).To(MatchError("the gateway answered 403 Forbidden: dev@example.test may not read logs in prod-acme"))
 	})
 
-	It("says so when it cannot sign in to the gateway that keeps a gone pod's log", func() {
+	It("fails with the Access sign-in error when a deleted step pod's log must come from the gateway", func() {
 		bin := GinkgoT().TempDir()
 		GinkgoT().Setenv("PATH", bin)
 		tool(bin, "cloudflared", `echo "Unable to reach the login page" >&2; exit 1`)

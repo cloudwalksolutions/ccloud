@@ -39,13 +39,13 @@ var _ = Describe("ccloud logs", func() {
 		Expect(err).To(MatchError(ContainSubstring("which environment? ccloud logs --env <env>")))
 	})
 
-	It("names the environments the app has when asked for one it does not, even in a region you name", func() {
+	It("refuses an environment the app does not have and lists the ones it has, even with --region", func() {
 		Expect(run("logs", "-a", "acme", "-e", "qa", "-r", "north1")).To(MatchError("no region hosts acme's qa; it has prod (north1)"))
 		Expect(run("logs", "containers", "-a", "acme", "-e", "qa", "-r", "north1")).To(MatchError("no region hosts acme's qa; it has prod (north1)"))
 		Expect(gateway.asked).To(BeEmpty())
 	})
 
-	It("stops quietly when you press Ctrl-C while the gateway is still answering", func(ctx SpecContext) {
+	It("exits cleanly on Ctrl-C while the gateway is answering", func(ctx SpecContext) {
 		interrupted, interrupt := context.WithCancel(ctx)
 		gateway.after = func(int) {
 			interrupt()
@@ -55,7 +55,7 @@ var _ = Describe("ccloud logs", func() {
 		Expect(cmd.RunContext(interrupted, []string{"logs", "-a", "acme", "-e", "prod", "-r", "north1"}, out, out, home, "dev")).To(Succeed())
 	}, SpecTimeout(3*time.Second))
 
-	It("names the environments whose identity provider you can read, when the one you named has none", func() {
+	It("refuses --idp on an environment without an identity provider and names the environments that have one", func() {
 		gateway.hosts = []string{"boat-105", "prod", "stage"}
 		gateway.idps = map[string]string{"prod": "prod-auth-acme", "stage": "dev-auth-acme"}
 
@@ -65,7 +65,7 @@ var _ = Describe("ccloud logs", func() {
 		Expect(gateway.asked).To(BeEmpty())
 	})
 
-	It("says so when the app has no identity provider you may read", func() {
+	It("refuses --idp when the app has no identity provider you may read", func() {
 		err := run("logs", "-a", "acme", "-e", "prod", "-r", "north1", "--idp")
 
 		Expect(err).To(MatchError("acme has no identity provider you may read"))
