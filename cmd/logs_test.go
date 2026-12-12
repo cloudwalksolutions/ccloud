@@ -77,6 +77,7 @@ var _ = Describe("ccloud logs", func() {
 		Expect(run("logs", "-a", "acme", "-e", "prod", "-r", "north1", "--idp")).To(Succeed())
 
 		Expect(gateway.asked[0].URL.Query()["namespace"]).To(Equal([]string{"prod-auth-acme"}))
+		Expect(errs.String()).To(HavePrefix("Reading acme's prod identity provider logs in north1…\n"))
 	})
 
 	It("flattens a JSON line into its level, message and fields, and leaves other lines as they are", func() {
@@ -252,6 +253,7 @@ var _ = Describe("ccloud logs", func() {
 		Expect(run("logs", "containers", "-a", "acme", "-e", "prod", "-r", "north1", "--idp")).To(Succeed())
 
 		Expect(gateway.asked[0].URL.Query()["namespace"]).To(Equal([]string{"prod-auth-acme"}))
+		Expect(errs.String()).To(Equal("Reading which containers acme's prod identity provider logged in north1…\n"))
 	})
 
 	It("refuses an end it cannot read", func() {
@@ -439,7 +441,7 @@ esac`)
 
 		Expect(run("logs", "-a", "acme", "-e", "prod", "-r", "north1", "--tail", "1")).To(Succeed())
 
-		Expect(lines(errs)).To(ContainElement("Showed the newest 1 lines; raise --tail or narrow --since or --until for more."))
+		Expect(lines(errs)).To(ContainElement("Showed the newest 1 line; raise --tail or narrow --since or --until for more."))
 	})
 
 	It("shows today's lines by the time alone, to the millisecond", func() {
