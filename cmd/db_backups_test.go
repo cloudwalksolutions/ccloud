@@ -9,24 +9,56 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/cloudwalksolutions/ccloud/cmd"
+	"github.com/cloudwalksolutions/ccloud/internal/cloud"
 )
 
 var _ = Describe("ccloud db backups", func() {
 	var (
 		out, errs *bytes.Buffer
 		cluster   *fakeCluster
+		home      cloud.Cloud
 	)
 
 	run := func(args ...string) error {
-		return cmd.Run(args, out, errs, example, "dev")
+		return cmd.Run(args, out, errs, home, "dev")
 	}
 
 	BeforeEach(func() {
 		out, errs = &bytes.Buffer{}, &bytes.Buffer{}
 		GinkgoT().Setenv("KUBECONFIG", filepath.Join(GinkgoT().TempDir(), "config"))
+		home = servedBy(&fakeGateway{hosts: []string{"stage"}, paths: map[string]string{
+			"/v1/apps/wiki": `{"environments":[{"name":"prod","namespace":"wiki"}]}`,
+		}})
+		signInTools()
 		cluster = newFakeCluster()
 		cluster.signIn("north1")
 		cluster.pod("stage-acme", "db-0", map[string]string{"role": "primary"})
+	})
+
+	It("lists the backups of an app whose environment the cloud keeps in a namespace of its own naming", func() {
+		cluster.pod("wiki", "db-0", map[string]string{"role": "primary"})
+		cluster.exec("wiki/db-0", pgbackrestInfo(backup("20261126-175333F", time.Now().Add(-20*time.Minute), 8_400_000, "before the move")))
+		cluster.object("/apis/batch/v1/namespaces/s3/jobs", offsiteJobs())
+
+		Expect(run("db", "backups", "-e", "prod", "-a", "wiki", "-r", "north1")).To(Succeed())
+
+		Expect(lines(out)[1:]).To(Equal([]string{"20261126-175333F  full  20m ago   8Mi   before the move  not yet"}))
+	})
+
+	It("names the environments the app has when it has none by that name", func() {
+		err := run("db", "backups", "-e", "qa", "-a", "acme", "-r", "north1")
+
+		Expect(err).To(MatchError("no region hosts acme's qa; it has stage (north1)"))
+		Expect(cluster.execs).To(BeEmpty())
+	})
+
+	It("says so when the region will not say where the app's environments are", func() {
+		home = servedBy(&fakeGateway{refuse: 403})
+
+		err := run("db", "backups", "-e", "stage", "-a", "acme", "-r", "north1")
+
+		Expect(err).To(MatchError(HavePrefix("the gateway answered 403 Forbidden")))
+		Expect(cluster.execs).To(BeEmpty())
 	})
 
 	It("says so when the environment has no backups yet", func() {
@@ -78,7 +110,7 @@ var _ = Describe("ccloud db backups", func() {
 			"workflowTemplateRef": map[string]any{"name": "db-fetch"},
 			"arguments":           map[string]any{"parameters": []any{map[string]any{"name": "from", "value": "south1"}}},
 		}))
-		Expect(cluster.execs).To(Equal([]string{"stage-acme/db-0 database: pgbackrest info --stanza=db --output=json --repo2-path=/restore/south1/stage-acme/crunchydb/repo2"}))
+		Expect(cluster.execs).To(Equal([]string{"stage-acme/db-0 database: pgbackrest info --stanza=db --output=json --repo2-path=/restore/south1/stage-acme/repo2"}))
 		Expect(lines(out)[1:]).To(Equal([]string{"20261126-175333F  full  20m ago   8Mi   before the move  yes"}))
 	})
 

@@ -9,24 +9,43 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/cloudwalksolutions/ccloud/cmd"
+	"github.com/cloudwalksolutions/ccloud/internal/cloud"
 )
 
 var _ = Describe("ccloud db restore", func() {
 	var (
 		out, errs *bytes.Buffer
 		cluster   *fakeCluster
+		home      cloud.Cloud
 	)
 
 	run := func(args ...string) error {
-		return cmd.Run(args, out, errs, example, "dev")
+		return cmd.Run(args, out, errs, home, "dev")
 	}
 
 	BeforeEach(func() {
 		out, errs = &bytes.Buffer{}, &bytes.Buffer{}
 		GinkgoT().Setenv("KUBECONFIG", filepath.Join(GinkgoT().TempDir(), "config"))
+		home = servedBy(&fakeGateway{hosts: []string{"stage", "prod"}, paths: map[string]string{
+			"/v1/apps/wiki": `{"environments":[{"name":"prod","namespace":"wiki"}]}`,
+		}})
+		signInTools()
 		cluster = newFakeCluster()
 		cluster.signIn("north1")
 		cluster.pod("stage-acme", "db-0", map[string]string{"role": "primary"})
+	})
+
+	It("restores an app whose environment the cloud keeps in a namespace of its own naming, from another region's backups", func() {
+		cluster.workflows("wiki",
+			ciRun("db-fetch-r3run", time.Now().Add(-2*time.Minute)).from("db-fetch").finished("Succeeded", 30*time.Second),
+			ciRun("db-restore-r3run", time.Now().Add(-time.Minute)).from("db-restore").finished("Succeeded", 30*time.Second))
+		cluster.pod("wiki", "db-0", map[string]string{"role": "primary"})
+		cluster.exec("wiki/db-0", pgbackrestInfo(backup("20261126-175333F", time.Now().Add(-20*time.Minute), 8_400_000, "")))
+
+		Expect(run("db", "restore", "-e", "prod", "-a", "wiki", "-r", "north1", "--from", "south1", "--dangerously-restore")).To(Succeed())
+
+		Expect(cluster.execs).To(Equal([]string{"wiki/db-0 database: pgbackrest info --stanza=db --output=json --repo2-path=/restore/south1/wiki/repo2"}))
+		Expect(lines(out)).To(ContainElement("Restored wiki's prod database in north1 from backup 20261126-175333F, taken in south1."))
 	})
 
 	It("refuses to restore without confirming when nobody is at a terminal to confirm, before reading or fetching anything", func() {
@@ -95,7 +114,7 @@ var _ = Describe("ccloud db restore", func() {
 
 		Expect(run("db", "restore", "-e", "stage", "-a", "acme", "-r", "north1", "--from", "south1", "--dangerously-restore")).To(Succeed())
 
-		Expect(cluster.execs).To(Equal([]string{"stage-acme/db-0 database: pgbackrest info --stanza=db --output=json --repo2-path=/restore/south1/stage-acme/crunchydb/repo2"}))
+		Expect(cluster.execs).To(Equal([]string{"stage-acme/db-0 database: pgbackrest info --stanza=db --output=json --repo2-path=/restore/south1/stage-acme/repo2"}))
 		Expect(cluster.writes).To(HaveLen(2))
 		Expect(cluster.writes[1].body["spec"]).To(Equal(map[string]any{
 			"workflowTemplateRef": map[string]any{"name": "db-restore"},

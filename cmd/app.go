@@ -93,6 +93,21 @@ func environmentsIn(c *cobra.Command, home cloud.Cloud, region cloud.Region, nam
 	return app.Environments{App: named, All: found}, err
 }
 
+func findNamespace(home cloud.Cloud, run func(c *cobra.Command, region cloud.Region, named, env, namespace string) error) func(*cobra.Command, cloud.Region, string) error {
+	return func(c *cobra.Command, region cloud.Region, named string) error {
+		env, _ := c.Flags().GetString("env")
+		environments, err := environmentsIn(c, home, region, named)
+		if err != nil {
+			return err
+		}
+		environment, err := environments.Named(env)
+		if err != nil {
+			return err
+		}
+		return run(c, region, named, env, environment.Namespace)
+	}
+}
+
 func everyRegionsEnvironments(c *cobra.Command, home cloud.Cloud, named string) (app.Environments, error) {
 	environments := app.Environments{App: named}
 	done := step(c, fmt.Sprintf("Finding where %s runs in %s", named, app.And(home.Names())))
