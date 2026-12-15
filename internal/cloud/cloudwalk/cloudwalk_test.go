@@ -48,14 +48,14 @@ var _ = Describe("the cloudwalk cloud", func() {
 
 	It("tunnels to the leader of each environment's Postgres cluster, as its owner, backs it up and reads its backups through pgBackRest beside it, and knows them off-site once the region's nightly copy has run", func() {
 		Expect(cloudwalk.Cloud().Database).To(Equal(cloud.Database{
-			Primary:   "postgres-operator.crunchydata.com/cluster=crunchydb,postgres-operator.crunchydata.com/role=master",
+			Primary:   "postgres-operator.crunchydata.com/role=master",
 			Port:      5432,
 			Secret:    "crunchydb-pguser-crunchydb",
 			Reset:     "db-reset",
 			Backup:    "db-backup",
 			Fetch:     "db-fetch",
 			Restore:   "db-restore",
-			Fetched:   "--repo2-path=/restore/%s/%s/crunchydb/repo2",
+			Fetched:   "--repo2-path=/restore/%s/%s/repo2",
 			Container: "database",
 			Offsite:   cloud.Offsite{Namespace: "s3", CronJob: "offsite"},
 		}))

@@ -19,27 +19,25 @@ func dbBackupsCmd(home cloud.Cloud) *cobra.Command {
 		Use:     "backups --env <env> [--app <app>]",
 		Short:   "List an environment's database backups, newest first",
 		Example: "  ccloud db backups -e stage",
-	}, namedEnv, func(c *cobra.Command, region cloud.Region, app string) error {
-		return dbBackups(c, home, region, app)
-	})
+	}, namedEnv, findNamespace(home, func(c *cobra.Command, region cloud.Region, app, env, namespace string) error {
+		return dbBackups(c, home, region, app, env, namespace)
+	}))
 	backups.Flags().StringP("env", "e", "", "the environment: stage or prod, for admins")
 	backups.Flags().String("from", "", "list the backups another region copied off-site, such as before moving the environment here")
 	return backups
 }
 
-func dbBackups(c *cobra.Command, home cloud.Cloud, region cloud.Region, app string) error {
-	env, _ := c.Flags().GetString("env")
-	err := listBackups(c, home, region, app, env)
+func dbBackups(c *cobra.Command, home cloud.Cloud, region cloud.Region, app, env, namespace string) error {
+	err := listBackups(c, home, region, app, env, namespace)
 	if apierrors.IsForbidden(err) {
 		err = fmt.Errorf("you may not read %s's %s backups in %s", app, env, region.Name)
 	}
 	return err
 }
 
-func listBackups(c *cobra.Command, home cloud.Cloud, region cloud.Region, app, env string) error {
+func listBackups(c *cobra.Command, home cloud.Cloud, region cloud.Region, app, env, namespace string) error {
 	from, _ := c.Flags().GetString("from")
-	namespace := env + "-" + app
-	db, backups, err := backupsFrom(c, home, region, app, env, from)
+	db, backups, err := backupsFrom(c, home, region, app, env, namespace, from)
 	if err != nil {
 		return err
 	}
@@ -65,19 +63,18 @@ func listBackups(c *cobra.Command, home cloud.Cloud, region cloud.Region, app, e
 	return table.print()
 }
 
-func backupsFrom(c *cobra.Command, home cloud.Cloud, region cloud.Region, app, env, from string) (database.Database, []database.Backup, error) {
+func backupsFrom(c *cobra.Command, home cloud.Cloud, region cloud.Region, app, env, namespace, from string) (database.Database, []database.Backup, error) {
 	if from == "" {
-		return backupsOf(c, home, region, app, env)
+		return backupsOf(c, home, region, app, env, namespace)
 	}
 	if _, err := home.Find(from); err != nil {
 		return database.Database{}, nil, err
 	}
-	namespace := env + "-" + app
 	fetched := fmt.Sprintf("following it until %s's off-site copy of the backups is here. Ctrl-C stops watching, not the fetch", from)
 	if err := runWorkflow(c, c.ErrOrStderr(), region, app, namespace, home.Database.Fetch, fetched, workflows.Parameter{Name: "from", Value: from}); err != nil {
 		return database.Database{}, nil, err
 	}
-	return backupsOf(c, home, region, app, env, fmt.Sprintf(home.Database.Fetched, from, namespace))
+	return backupsOf(c, home, region, app, env, namespace, fmt.Sprintf(home.Database.Fetched, from, namespace))
 }
 
 func copiedOffsite(c *cobra.Command, home cloud.Cloud, region cloud.Region, db database.Database, namespace string) (time.Time, error) {

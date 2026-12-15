@@ -10,21 +10,27 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/cloudwalksolutions/ccloud/cmd"
+	"github.com/cloudwalksolutions/ccloud/internal/cloud"
 )
 
 var _ = Describe("ccloud db backup", func() {
 	var (
 		out, errs *bytes.Buffer
 		cluster   *fakeCluster
+		home      cloud.Cloud
 	)
 
 	run := func(args ...string) error {
-		return cmd.Run(args, out, errs, example, "dev")
+		return cmd.Run(args, out, errs, home, "dev")
 	}
 
 	BeforeEach(func() {
 		out, errs = &bytes.Buffer{}, &bytes.Buffer{}
 		GinkgoT().Setenv("KUBECONFIG", filepath.Join(GinkgoT().TempDir(), "config"))
+		home = servedBy(&fakeGateway{hosts: []string{"stage", "prod"}, paths: map[string]string{
+			"/v1/apps/wiki": `{"environments":[{"name":"prod","namespace":"wiki"}]}`,
+		}})
+		signInTools()
 		cluster = newFakeCluster()
 		cluster.signIn("north1")
 	})
@@ -50,6 +56,16 @@ var _ = Describe("ccloud db backup", func() {
 		err := run("db", "backup", "-e", "stage", "-a", "acme", "-r", "north1")
 
 		Expect(err).To(MatchError("db-backup-r3run did not succeed: Failed"))
+	})
+
+	It("backs up an app whose environment the cloud keeps in a namespace of its own naming", func() {
+		cluster.workflows("wiki", ciRun("db-backup-r3run", time.Now().Add(-time.Minute)).from("db-backup").finished("Succeeded", 30*time.Second))
+		cluster.pod("wiki", "db-0", map[string]string{"role": "primary"})
+		cluster.exec("wiki/db-0", pgbackrestInfo(backup("20261126-175333F", time.Now().Add(-20*time.Second), 8_400_000, "")))
+
+		Expect(run("db", "backup", "-e", "prod", "-a", "wiki", "-r", "north1")).To(Succeed())
+
+		Expect(lines(out)).To(ContainElement("Backed up wiki's prod database in north1, and copied it off-site:"))
 	})
 
 	It("backs up with your note, follows it until it is off-site, then shows the backup it took", func() {
