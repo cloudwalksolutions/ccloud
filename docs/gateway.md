@@ -65,10 +65,10 @@ Every app this region hosts that the caller may read, each with its repository, 
 `tenant` and the environments `/v1/apps/{app}` would list. Apps the caller can see no environment of
 are left out. `kind` is `app`, `website` for a site with no backend of its own, or `platform` for a
 service the platform runs for everyone. `tenant` names the customer the app belongs to; a platform
-service has none.
+service has none. `page` is the app's own page, as in `/v1/me/apps`, absent when it has none.
 
 ```json
-{"apps": [{"name": "acme", "repo": "acme-co/acme", "kind": "app", "tenant": "acme-co", "environments": [{"name": "prod", "namespace": "prod-acme", "url": "https://acme.example"}]}]}
+{"apps": [{"name": "acme", "repo": "acme-co/acme", "kind": "app", "tenant": "acme-co", "page": "https://acme.dev", "environments": [{"name": "prod", "namespace": "prod-acme", "url": "https://acme.example"}]}]}
 ```
 
 ## `GET /v1/apps/{app}`
