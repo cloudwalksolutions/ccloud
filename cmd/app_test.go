@@ -62,13 +62,14 @@ var _ = Describe("ccloud app", func() {
 			Expect(errs.String()).To(ContainSubstring("Skipped south1: the gateway answered 502 Bad Gateway: "))
 		})
 
-		It("lists each app once, by name, with every region hosting it and its environments prod first", func() {
+		It("lists each app once, by name, with every region hosting it and each of its environments once, prod first", func() {
 			north.apps = `{"apps":[
 				{"name":"gateway","repo":"cw/gateway","kind":"platform","environments":[{"name":"prod","namespace":"prod-gateway"}]},
 				{"name":"acme","repo":"acme-co/acme","kind":"app","tenant":"acme-co","environments":[
 					{"name":"boat-105","namespace":"boat-105-acme"},{"name":"ci","namespace":"ci-acme"},{"name":"stage","namespace":"stage-acme"}]}]}`
 			south.apps = `{"apps":[
 				{"name":"boats","repo":"boats/site","kind":"website","tenant":"boats","environments":[{"name":"prod","namespace":"prod-boats"}]},
+				{"name":"gateway","repo":"cw/gateway","kind":"platform","environments":[{"name":"prod","namespace":"prod-gateway"}]},
 				{"name":"acme","repo":"acme-co/acme","kind":"app","tenant":"acme-co","environments":[{"name":"prod","namespace":"prod-acme"}]}]}`
 
 			Expect(run("app", "list")).To(Succeed())
@@ -77,7 +78,7 @@ var _ = Describe("ccloud app", func() {
 				MatchRegexp(`^APP\s+KIND\s+TENANT\s+REPO\s+REGIONS\s+ENVIRONMENTS$`),
 				MatchRegexp(`^acme\s+app\s+acme-co\s+acme-co/acme\s+north1, south1\s+prod, stage, ci, boat-105$`),
 				MatchRegexp(`^boats\s+website\s+boats\s+boats/site\s+south1\s+prod$`),
-				MatchRegexp(`^gateway\s+platform\s+cw/gateway\s+north1\s+prod$`),
+				MatchRegexp(`^gateway\s+platform\s+cw/gateway\s+north1, south1\s+prod$`),
 			))
 			Expect(errs.String()).To(Equal("Asking which apps you may read…\n"))
 		})
