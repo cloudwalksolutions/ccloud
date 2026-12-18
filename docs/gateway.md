@@ -41,8 +41,8 @@ or another reason. 429 when the caller already follows as many streams as the ga
 
 Who the caller is: their email, their GitHub login when the cloud knows it, and their `roles`, so a
 client shows each person what is theirs. A role is `developer` (their email domain develops an
-app), `customer` (an app names them and they develop none), `admin` (an app's admin, or the
-organization's), or `guest` alone when none applies. `billingAccount` is the organization's cloud
+app), `customer` (an app names them and they develop none), `member` (they are at the host's own
+email domain), `admin` (an app's admin, or the organization's), or `guest` alone when none applies. `billingAccount` is the organization's cloud
 billing account, for anyone but a guest, when the cloud has one.
 
 ```json
