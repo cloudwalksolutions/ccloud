@@ -108,7 +108,7 @@ func printApps(c *cobra.Command, apps []gateway.App) error {
 		for _, e := range slices.SortedStableFunc(slices.Values(a.Environments), app.Environment.Compare) {
 			names = append(names, e.Name)
 		}
-		table.row(a.Name, a.Kind, a.Tenant, a.Repo, strings.Join(environments.Regions(), ", "), strings.Join(names, ", "))
+		table.row(a.Name, a.Kind, a.Tenant, a.Repo, strings.Join(environments.Regions(), ", "), strings.Join(slices.Compact(names), ", "))
 	}
 	return table.print()
 }
