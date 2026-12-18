@@ -39,10 +39,14 @@ or another reason. 429 when the caller already follows as many streams as the ga
 
 ## `GET /v1/me`
 
-Who the caller is: their email, and their GitHub login when the cloud knows it.
+Who the caller is: their email, their GitHub login when the cloud knows it, and their `roles`, so a
+client shows each person what is theirs. A role is `developer` (their email domain develops an
+app), `customer` (an app names them and they develop none), `member` (they are at the host's own
+email domain), `admin` (an app's admin, or the organization's), or `guest` alone when none applies. `billingAccount` is the organization's cloud
+billing account, for anyone but a guest, when the cloud has one.
 
 ```json
-{"email": "dev@acme.example", "github": "dev-gh"}
+{"email": "dev@acme.example", "github": "dev-gh", "roles": ["developer", "admin"], "billingAccount": "000000-111111-222222"}
 ```
 
 ## `GET /v1/me/apps`
@@ -65,10 +69,11 @@ Every app this region hosts that the caller may read, each with its repository, 
 `tenant` and the environments `/v1/apps/{app}` would list. Apps the caller can see no environment of
 are left out. `kind` is `app`, `website` for a site with no backend of its own, or `platform` for a
 service the platform runs for everyone. `tenant` names the customer the app belongs to; a platform
-service has none.
+service has none. `page` is the app's own page, as in `/v1/me/apps`, for the app's developers alone.
+`billingAccount` is the app's own cloud billing account, for its admins alone, when it bills itself.
 
 ```json
-{"apps": [{"name": "acme", "repo": "acme-co/acme", "kind": "app", "tenant": "acme-co", "environments": [{"name": "prod", "namespace": "prod-acme", "url": "https://acme.example"}]}]}
+{"apps": [{"name": "acme", "repo": "acme-co/acme", "kind": "app", "tenant": "acme-co", "page": "https://acme.dev", "environments": [{"name": "prod", "namespace": "prod-acme", "url": "https://acme.example"}]}]}
 ```
 
 ## `GET /v1/apps/{app}`
